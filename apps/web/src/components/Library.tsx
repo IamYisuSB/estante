@@ -5,10 +5,8 @@ import {
   CaretRightIcon,
   CheckIcon,
   ListIcon,
-  MagnifyingGlassIcon,
   PlusIcon,
   SquaresFourIcon,
-  XIcon,
 } from '@phosphor-icons/react';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -19,6 +17,7 @@ import { BookmarkDrawer } from './BookmarkDrawer';
 import { BookmarkGrid, BookmarkList } from './BookmarkViews';
 import { Brand } from './Brand';
 import { SaveDialog } from './SaveDialog';
+import { SearchBox, type SearchPick } from './SearchBox';
 import { Sidebar } from './Sidebar';
 
 const SORTS: { value: NonNullable<ViewState['sort']>; label: string }[] = [
@@ -57,7 +56,13 @@ export function Library({ user }: { user: User }) {
       <TopBar
         total={totals?.all}
         q={view.q}
-        onSearch={(q) => setView({ q, b: undefined }, { replace: true })}
+        byId={byId}
+        onPick={(p) => {
+          if (p.kind === 'search') setView({ q: p.q, folder: p.q ? undefined : view.folder, tag: undefined, b: undefined });
+          else if (p.kind === 'folder') setView({ folder: p.id, tag: undefined, q: undefined, b: undefined });
+          else if (p.kind === 'tag') setView({ tag: p.name, folder: undefined, q: undefined, b: undefined });
+          else setView({ b: p.id });
+        }}
         onSave={() => setSaveOpen(true)}
       />
       <div className="flex min-h-0 flex-1">
@@ -88,71 +93,22 @@ export function Library({ user }: { user: User }) {
 function TopBar({
   total,
   q,
-  onSearch,
+  byId,
+  onPick,
   onSave,
 }: {
   total?: number;
   q?: string;
-  onSearch: (q: string) => void;
+  byId: ReturnType<typeof useFolders>['byId'];
+  onPick: (pick: SearchPick) => void;
   onSave: () => void;
 }) {
-  const [draft, setDraft] = useState(q ?? '');
-  const input = useRef<HTMLInputElement>(null);
-  const isMac = navigator.platform.toLowerCase().includes('mac');
-
-  // Si la URL cambia desde fuera (atrás/adelante), actualizar el campo.
-  useEffect(() => setDraft(q ?? ''), [q]);
-
-  // Buscar mientras escribes, con un pequeño retardo.
-  useEffect(() => {
-    if (draft === (q ?? '')) return;
-    const t = setTimeout(() => onSearch(draft.trim()), 250);
-    return () => clearTimeout(t);
-  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        input.current?.focus();
-        input.current?.select();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   return (
     <header className="flex h-16 shrink-0 items-center gap-[26px] border-b border-ink/10 px-6">
       <div className="w-[198px] shrink-0">
         <Brand />
       </div>
-      <label className="flex h-9 w-full max-w-[480px] items-center gap-2 rounded border border-ink/15 bg-white px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] focus-within:border-ink/50">
-        <MagnifyingGlassIcon size={14} className="shrink-0 text-ink/40" />
-        <input
-          ref={input}
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink/45"
-          placeholder={total !== undefined ? `Buscar en ${plural(total, 'marcador', 'marcadores')}` : 'Buscar'}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              setDraft('');
-              onSearch('');
-              input.current?.blur();
-            }
-          }}
-        />
-        {draft ? (
-          <button aria-label="Borrar búsqueda" className="text-ink/40 hover:text-ink" onClick={() => (setDraft(''), onSearch(''))}>
-            <XIcon size={13} />
-          </button>
-        ) : (
-          <kbd className="rounded-[3px] border border-ink/15 px-1 py-px font-sans text-[11px] text-ink/40">
-            {isMac ? '⌘K' : 'Ctrl K'}
-          </kbd>
-        )}
-      </label>
+      <SearchBox q={q} total={total} byId={byId} onPick={onPick} />
       <div className="ml-auto flex items-center gap-3.5">
         <button className="btn btn-primary h-[34px] px-3.5" onClick={onSave} title="Guardar enlace (N)">
           <PlusIcon size={14} weight="bold" /> Guardar enlace
