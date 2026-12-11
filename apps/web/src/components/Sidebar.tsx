@@ -1,4 +1,4 @@
-import type { FolderNode, FolderTotals, User } from '@estante/shared';
+import type { FolderNode, FolderTotals, User } from "@estante/shared";
 import {
   ArchiveIcon,
   BookmarksSimpleIcon,
@@ -13,24 +13,28 @@ import {
   SignOutIcon,
   TrashIcon,
   TrayIcon,
-} from '@phosphor-icons/react';
-import * as Menu from '@radix-ui/react-dropdown-menu';
-import { useEffect, useState, type DragEvent, type ReactNode } from 'react';
-import { api, queryClient } from '../lib/api';
-import { initials } from '../lib/format';
-import { invalidateLibrary } from '../lib/queries';
-import { toast } from '../lib/toast';
-import { ConfirmDialog, PromptDialog } from './ui';
+  UserCircleIcon,
+  UsersThreeIcon,
+} from "@phosphor-icons/react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
+import { api, queryClient } from "../lib/api";
+import { initials } from "../lib/format";
+import { invalidateLibrary } from "../lib/queries";
+import { toast } from "../lib/toast";
+import { AccountDialog, TeamDialog } from "./Team";
+import { ConfirmDialog, PromptDialog } from "./ui";
 
-export const DRAG_TYPE = 'application/x-estante-bookmark';
+export const DRAG_TYPE = "application/x-estante-bookmark";
 
-const EXPANDED_KEY = 'estante:expanded';
-const loadExpanded = () => new Set<string>(JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? '[]'));
+const EXPANDED_KEY = "estante:expanded";
+const loadExpanded = () =>
+  new Set<string>(JSON.parse(localStorage.getItem(EXPANDED_KEY) ?? "[]"));
 
 type Dialog =
-  | { kind: 'create'; parentId: string | null }
-  | { kind: 'rename'; folder: FolderNode }
-  | { kind: 'delete'; folder: FolderNode }
+  | { kind: "create"; parentId: string | null }
+  | { kind: "rename"; folder: FolderNode }
+  | { kind: "delete"; folder: FolderNode }
   | null;
 
 export function Sidebar({
@@ -51,7 +55,10 @@ export function Sidebar({
   const [expanded, setExpanded] = useState(loadExpanded);
   const [dialog, setDialog] = useState<Dialog>(null);
 
-  useEffect(() => localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded])), [expanded]);
+  useEffect(
+    () => localStorage.setItem(EXPANDED_KEY, JSON.stringify([...expanded])),
+    [expanded],
+  );
 
   // Al entrar en una carpeta, desplegar sus antecesores para que se vea en el árbol.
   useEffect(() => {
@@ -61,7 +68,8 @@ export function Sidebar({
       ancestors.push(cur.parentId);
       cur = byId.get(cur.parentId);
     }
-    if (ancestors.some((id) => !expanded.has(id))) setExpanded((s) => new Set([...s, ...ancestors]));
+    if (ancestors.some((id) => !expanded.has(id)))
+      setExpanded((s) => new Set([...s, ...ancestors]));
   }, [current, byId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggle = (id: string) =>
@@ -73,17 +81,24 @@ export function Sidebar({
     });
 
   /** Soltar marcadores arrastrados sobre una fila. */
-  const dropTo = (target: { folderId: string | null } | 'archive') => async (ids: string[]) => {
-    try {
-      if (target === 'archive') await api.bookmarks.bulk(ids, 'archive');
-      else await api.bookmarks.bulk(ids, 'move', target.folderId);
-      await invalidateLibrary();
-      const where = target === 'archive' ? 'Archivo' : target.folderId ? byId.get(target.folderId)?.name : 'Sin carpeta';
-      toast.ok(`Movido a ${where}`);
-    } catch (err) {
-      toast.error(err);
-    }
-  };
+  const dropTo =
+    (target: { folderId: string | null } | "archive") =>
+    async (ids: string[]) => {
+      try {
+        if (target === "archive") await api.bookmarks.bulk(ids, "archive");
+        else await api.bookmarks.bulk(ids, "move", target.folderId);
+        await invalidateLibrary();
+        const where =
+          target === "archive"
+            ? "Archivo"
+            : target.folderId
+              ? byId.get(target.folderId)?.name
+              : "Sin carpeta";
+        toast.ok(`Movido a ${where}`);
+      } catch (err) {
+        toast.error(err);
+      }
+    };
 
   const renderNode = (node: FolderNode): ReactNode => {
     const open = expanded.has(node.id);
@@ -99,24 +114,36 @@ export function Sidebar({
             node.children.length > 0 ? (
               <button
                 className="grid size-3.5 place-items-center text-ink/40 hover:text-ink"
-                aria-label={open ? 'Plegar' : 'Desplegar'}
+                aria-label={open ? "Plegar" : "Desplegar"}
                 onClick={(e) => {
                   e.stopPropagation();
                   toggle(node.id);
                 }}
               >
-                {open ? <CaretDownIcon size={11} /> : <CaretRightIcon size={11} />}
+                {open ? (
+                  <CaretDownIcon size={11} />
+                ) : (
+                  <CaretRightIcon size={11} />
+                )}
               </button>
             ) : undefined
           }
-          icon={active ? <FolderOpenIcon size={14} /> : <FolderSimpleIcon size={14} />}
+          icon={
+            active ? (
+              <FolderOpenIcon size={14} />
+            ) : (
+              <FolderSimpleIcon size={14} />
+            )
+          }
           label={node.name}
           count={node.total}
           menu={
             <FolderMenu
-              onNewChild={() => setDialog({ kind: 'create', parentId: node.id })}
-              onRename={() => setDialog({ kind: 'rename', folder: node })}
-              onDelete={() => setDialog({ kind: 'delete', folder: node })}
+              onNewChild={() =>
+                setDialog({ kind: "create", parentId: node.id })
+              }
+              onRename={() => setDialog({ kind: "rename", folder: node })}
+              onDelete={() => setDialog({ kind: "delete", folder: node })}
             />
           }
         />
@@ -136,8 +163,8 @@ export function Sidebar({
           count={totals?.all}
         />
         <Row
-          active={current === 'none'}
-          onClick={() => onSelect('none')}
+          active={current === "none"}
+          onClick={() => onSelect("none")}
           onDropIds={dropTo({ folderId: null })}
           icon={<TrayIcon size={14} />}
           label="Sin carpeta"
@@ -149,7 +176,7 @@ export function Sidebar({
         {roots.map(renderNode)}
         <button
           className="mt-1 flex h-8 w-full items-center gap-1.5 rounded-[3px] pl-5 text-[13px] text-ink/45 hover:bg-ink/[.03] hover:text-ink"
-          onClick={() => setDialog({ kind: 'create', parentId: null })}
+          onClick={() => setDialog({ kind: "create", parentId: null })}
         >
           <PlusIcon size={13} /> Nueva colección
         </button>
@@ -157,9 +184,9 @@ export function Sidebar({
         <hr className="my-2.5 border-ink/10" />
 
         <Row
-          active={current === 'archived'}
-          onClick={() => onSelect('archived')}
-          onDropIds={dropTo('archive')}
+          active={current === "archived"}
+          onClick={() => onSelect("archived")}
+          onDropIds={dropTo("archive")}
           icon={<ArchiveIcon size={14} />}
           label="Archivo"
           count={totals?.archived}
@@ -169,17 +196,25 @@ export function Sidebar({
       <Account user={user} />
 
       <PromptDialog
-        open={dialog?.kind === 'create'}
+        open={dialog?.kind === "create"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title={dialog?.kind === 'create' && dialog.parentId ? 'Nueva subcarpeta' : 'Nueva colección'}
+        title={
+          dialog?.kind === "create" && dialog.parentId
+            ? "Nueva subcarpeta"
+            : "Nueva colección"
+        }
         label="Nombre"
         submitLabel="Crear"
         onSubmit={async (name) => {
-          if (dialog?.kind !== 'create') return;
+          if (dialog?.kind !== "create") return;
           try {
-            const { folder } = await api.folders.create({ name, parentId: dialog.parentId });
-            if (dialog.parentId) setExpanded((s) => new Set([...s, dialog.parentId!]));
-            await queryClient.invalidateQueries({ queryKey: ['folders'] });
+            const { folder } = await api.folders.create({
+              name,
+              parentId: dialog.parentId,
+            });
+            if (dialog.parentId)
+              setExpanded((s) => new Set([...s, dialog.parentId!]));
+            await queryClient.invalidateQueries({ queryKey: ["folders"] });
             onSelect(folder.id);
           } catch (err) {
             toast.error(err);
@@ -188,17 +223,17 @@ export function Sidebar({
         }}
       />
       <PromptDialog
-        open={dialog?.kind === 'rename'}
+        open={dialog?.kind === "rename"}
         onOpenChange={(o) => !o && setDialog(null)}
         title="Renombrar"
         label="Nombre"
-        initial={dialog?.kind === 'rename' ? dialog.folder.name : ''}
+        initial={dialog?.kind === "rename" ? dialog.folder.name : ""}
         submitLabel="Guardar"
         onSubmit={async (name) => {
-          if (dialog?.kind !== 'rename') return;
+          if (dialog?.kind !== "rename") return;
           try {
             await api.folders.update(dialog.folder.id, { name });
-            await queryClient.invalidateQueries({ queryKey: ['folders'] });
+            await queryClient.invalidateQueries({ queryKey: ["folders"] });
           } catch (err) {
             toast.error(err);
             throw err;
@@ -206,25 +241,27 @@ export function Sidebar({
         }}
       />
       <ConfirmDialog
-        open={dialog?.kind === 'delete'}
+        open={dialog?.kind === "delete"}
         onOpenChange={(o) => !o && setDialog(null)}
-        title={`Eliminar «${dialog?.kind === 'delete' ? dialog.folder.name : ''}»`}
+        title={`Eliminar «${dialog?.kind === "delete" ? dialog.folder.name : ""}»`}
         body={
           <>
-            Se eliminará la carpeta y todas sus subcarpetas.{' '}
-            {dialog?.kind === 'delete' && dialog.folder.total > 0 && (
+            Se eliminará la carpeta y todas sus subcarpetas.{" "}
+            {dialog?.kind === "delete" && dialog.folder.total > 0 && (
               <>
-                Sus <b>{dialog.folder.total} marcadores</b> no se borran: pasarán a «Sin carpeta».
+                Sus <b>{dialog.folder.total} marcadores</b> no se borran:
+                pasarán a «Sin carpeta».
               </>
             )}
           </>
         }
         confirmLabel="Eliminar carpeta"
         onConfirm={async () => {
-          if (dialog?.kind !== 'delete') return;
+          if (dialog?.kind !== "delete") return;
           const id = dialog.folder.id;
           await api.folders.remove(id);
-          if (current === id || (current && isInside(byId, current, id))) onSelect(undefined);
+          if (current === id || (current && isInside(byId, current, id)))
+            onSelect(undefined);
           await invalidateLibrary();
         }}
       />
@@ -232,7 +269,11 @@ export function Sidebar({
   );
 }
 
-function isInside(byId: Map<string, FolderNode>, id: string, ancestorId: string) {
+function isInside(
+  byId: Map<string, FolderNode>,
+  id: string,
+  ancestorId: string,
+) {
   let cur = byId.get(id);
   while (cur?.parentId) {
     if (cur.parentId === ancestorId) return true;
@@ -267,14 +308,16 @@ function Row({
     onDragOver: (e: DragEvent) => {
       if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
       e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
+      e.dataTransfer.dropEffect = "move";
       setOver(true);
     },
     onDragLeave: () => setOver(false),
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       setOver(false);
-      const ids = JSON.parse(e.dataTransfer.getData(DRAG_TYPE) || '[]') as string[];
+      const ids = JSON.parse(
+        e.dataTransfer.getData(DRAG_TYPE) || "[]",
+      ) as string[];
       if (ids.length) onDropIds(ids);
     },
   };
@@ -284,21 +327,35 @@ function Row({
       role="button"
       tabIndex={0}
       onClick={onClick}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onClick())}
+      onKeyDown={(e) =>
+        (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())
+      }
       {...dropProps}
       className={`group relative grid h-8 cursor-pointer grid-cols-[14px_16px_1fr_auto] items-center gap-1.5 rounded-[3px] pr-0.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-        active ? 'font-semibold text-ink' : 'text-ink/75 hover:bg-ink/[.03]'
-      } ${over ? 'bg-accent-soft ring-1 ring-accent' : ''}`}
+        active ? "font-semibold text-ink" : "text-ink/75 hover:bg-ink/[.03]"
+      } ${over ? "bg-accent-soft ring-1 ring-accent" : ""}`}
       style={{ paddingLeft: depth * 22 }}
     >
-      {active && <span className="absolute top-[7px] bottom-[7px] -left-2 w-[3px] rounded-r-[2px] bg-accent" />}
+      {active && (
+        <span className="absolute top-[7px] bottom-[7px] -left-2 w-[3px] rounded-r-[2px] bg-accent" />
+      )}
       <span className="grid place-items-center">{caret}</span>
-      <span className={`grid place-items-center ${active ? 'text-ink' : 'text-ink/45'}`}>{icon}</span>
+      <span
+        className={`grid place-items-center ${active ? "text-ink" : "text-ink/45"}`}
+      >
+        {icon}
+      </span>
       <span className="truncate">{label}</span>
       <span className="flex items-center">
-        {menu && <span className="hidden group-focus-within:block group-hover:block">{menu}</span>}
+        {menu && (
+          <span className="hidden group-focus-within:block group-hover:block">
+            {menu}
+          </span>
+        )}
         {count !== undefined && (
-          <em className={`text-xs font-normal not-italic text-ink/40 ${menu ? 'group-focus-within:hidden group-hover:hidden' : ''}`}>
+          <em
+            className={`text-xs font-normal not-italic text-ink/40 ${menu ? "group-focus-within:hidden group-hover:hidden" : ""}`}
+          >
             {count}
           </em>
         )}
@@ -307,7 +364,15 @@ function Row({
   );
 }
 
-function FolderMenu({ onNewChild, onRename, onDelete }: { onNewChild: () => void; onRename: () => void; onDelete: () => void }) {
+function FolderMenu({
+  onNewChild,
+  onRename,
+  onDelete,
+}: {
+  onNewChild: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+}) {
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger
@@ -318,7 +383,12 @@ function FolderMenu({ onNewChild, onRename, onDelete }: { onNewChild: () => void
         <DotsThreeIcon size={16} weight="bold" />
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="start" sideOffset={4} className="menu" onClick={(e) => e.stopPropagation()}>
+        <Menu.Content
+          align="start"
+          sideOffset={4}
+          className="menu"
+          onClick={(e) => e.stopPropagation()}
+        >
           <Menu.Item className="menu-item" onSelect={onNewChild}>
             <FolderSimplePlusIcon size={14} /> Nueva subcarpeta
           </Menu.Item>
@@ -326,7 +396,10 @@ function FolderMenu({ onNewChild, onRename, onDelete }: { onNewChild: () => void
             <PencilSimpleIcon size={14} /> Renombrar
           </Menu.Item>
           <Menu.Separator className="menu-sep" />
-          <Menu.Item className="menu-item text-danger data-[highlighted]:text-danger" onSelect={onDelete}>
+          <Menu.Item
+            className="menu-item text-danger data-[highlighted]:text-danger"
+            onSelect={onDelete}
+          >
             <TrashIcon size={14} /> Eliminar
           </Menu.Item>
         </Menu.Content>
@@ -336,32 +409,69 @@ function FolderMenu({ onNewChild, onRename, onDelete }: { onNewChild: () => void
 }
 
 function Account({ user }: { user: User }) {
+  const [dialog, setDialog] = useState<"account" | "team" | null>(null);
   return (
-    <Menu.Root modal={false}>
-      <Menu.Trigger className="flex h-14 items-center gap-[9px] border-t border-ink/10 px-4 text-left outline-none hover:bg-ink/[.02]">
-        <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-night text-[11px] font-semibold text-accent dark:ring-1 dark:ring-ink/25">
-          {initials(user.name)}
-        </span>
-        <span className="min-w-0 flex-1 text-[13px] leading-tight">
-          <span className="block truncate">{user.name}</span>
-          <span className="mt-0.5 block truncate text-[11.5px] text-ink/45">{user.email}</span>
-        </span>
-        <span className="size-2 rounded-full bg-ok" />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content side="top" align="start" sideOffset={6} className="menu">
-          <Menu.Item
-            className="menu-item"
-            onSelect={async () => {
-              await api.auth.logout().catch(() => {});
-              queryClient.clear();
-              queryClient.setQueryData(['me'], null);
-            }}
+    <>
+      <AccountDialog
+        user={user}
+        open={dialog === "account"}
+        onOpenChange={(o) => setDialog(o ? "account" : null)}
+      />
+      {user.role === "admin" && (
+        <TeamDialog
+          me={user}
+          open={dialog === "team"}
+          onOpenChange={(o) => setDialog(o ? "team" : null)}
+        />
+      )}
+      <Menu.Root modal={false}>
+        <Menu.Trigger className="flex h-14 items-center gap-[9px] border-t border-ink/10 px-4 text-left outline-none hover:bg-ink/[.02]">
+          <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-night text-[11px] font-semibold text-accent dark:ring-1 dark:ring-ink/25">
+            {initials(user.name)}
+          </span>
+          <span className="min-w-0 flex-1 text-[13px] leading-tight">
+            <span className="block truncate">{user.name}</span>
+            <span className="mt-0.5 block truncate text-[11.5px] text-ink/45">
+              {user.email}
+            </span>
+          </span>
+          <span className="size-2 rounded-full bg-ok" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content
+            side="top"
+            align="start"
+            sideOffset={6}
+            className="menu"
           >
-            <SignOutIcon size={14} /> Cerrar sesión
-          </Menu.Item>
-        </Menu.Content>
-      </Menu.Portal>
-    </Menu.Root>
+            <Menu.Item
+              className="menu-item"
+              onSelect={() => setDialog("account")}
+            >
+              <UserCircleIcon size={14} /> Mi cuenta
+            </Menu.Item>
+            {user.role === "admin" && (
+              <Menu.Item
+                className="menu-item"
+                onSelect={() => setDialog("team")}
+              >
+                <UsersThreeIcon size={14} /> Equipo
+              </Menu.Item>
+            )}
+            <Menu.Separator className="menu-sep" />
+            <Menu.Item
+              className="menu-item"
+              onSelect={async () => {
+                await api.auth.logout().catch(() => {});
+                queryClient.clear();
+                queryClient.setQueryData(["me"], null);
+              }}
+            >
+              <SignOutIcon size={14} /> Cerrar sesión
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+    </>
   );
 }

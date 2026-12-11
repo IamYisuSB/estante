@@ -12,6 +12,7 @@ import {
   clientIp,
   createSession,
   destroySession,
+  destroyUserSessions,
   hashPassword,
   registerFailedLogin,
   requireAuth,
@@ -46,8 +47,14 @@ export const authRoutes = new Hono<AppEnv>()
 
       const [user] = await db
         .insert(users)
-        .values({ email: body.email, name: body.name, passwordHash: await hashPassword(body.password) })
-        .returning({ id: users.id, email: users.email, name: users.name });
+        // La primera cuenta es la de administrador.
+        .values({
+          email: body.email,
+          name: body.name,
+          passwordHash: await hashPassword(body.password),
+          role: value === 0 ? 'admin' : 'member',
+        })
+        .returning({ id: users.id, email: users.email, name: users.name, role: users.role });
       const token = await createSession(c, user!.id);
       return c.json({ user: user!, token }, 201);
     },
@@ -65,7 +72,7 @@ export const authRoutes = new Hono<AppEnv>()
     }
     clearLoginAttempts(ip);
     const token = await createSession(c, user.id);
-    return c.json({ user: { id: user.id, email: user.email, name: user.name }, token });
+    return c.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role }, token });
   })
 
   .post('/logout', requireAuth, async (c) => {
@@ -73,4 +80,42 @@ export const authRoutes = new Hono<AppEnv>()
     return c.body(null, 204);
   })
 
-  .get('/me', requireAuth, (c) => c.json({ user: c.get('user') }));
+  .get('/me', requireAuth, (c) => c.json({ user: c.get('user') }))
+
+  /** Cambiar tu nombre o tu contraseña (la actual es obligatoria para cambiarla). */
+  .patch(
+    '/me',
+    requireAuth,
+    validate(
+      'json',
+      z
+        .object({
+          name: z.string().trim().min(1).max(80).optional(),
+          currentPassword: z.string().optional(),
+          newPassword: z.string().min(8).max(200).optional(),
+        })
+        .refine((v) => !v.newPassword || v.currentPassword, { message: 'Falta la contraseña actual', path: ['currentPassword'] }),
+    ),
+    async (c) => {
+      const me = c.get('user');
+      const body = c.req.valid('json');
+      const patch: Partial<typeof users.$inferInsert> = {};
+      if (body.name) patch.name = body.name;
+      if (body.newPassword) {
+        const [row] = await db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, me.id));
+        if (!row || !(await verifyPassword(body.currentPassword!, row.hash))) {
+          throw new HTTPException(400, { message: 'La contraseña actual no es correcta' });
+        }
+        patch.passwordHash = await hashPassword(body.newPassword);
+      }
+      if (!Object.keys(patch).length) return c.json({ user: me });
+      const [user] = await db
+        .update(users)
+        .set(patch)
+        .where(eq(users.id, me.id))
+        .returning({ id: users.id, email: users.email, name: users.name, role: users.role });
+      // Al cambiar la contraseña se cierran las demás sesiones (otros navegadores, la extensión…).
+      if (body.newPassword) await destroyUserSessions(me.id, c.get('sessionId'));
+      return c.json({ user: user! });
+    },
+  );

@@ -9,7 +9,7 @@
     "dev:api": "npm run dev -w @estante/api",
     "dev:web": "npm run dev -w @estante/web",
     "build": "npm run build -w @estante/api && npm run build -w @estante/web",
-    "db:up": "docker compose up -d db",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d db",
     "dev:ext": "npm run dev -w @estante/extension",
     "build:ext": "npm run zip -w @estante/extension && npm run zip:firefox -w @estante/extension"
   }

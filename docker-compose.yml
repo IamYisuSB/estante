@@ -1,14 +1,44 @@
-# Solo para desarrollo local: Postgres en localhost:5432
+# Estante: instalación en tu servidor.
+#
+#   1. Crea un archivo .env junto a este (mira .env.example) con al menos POSTGRES_PASSWORD.
+#   2. docker compose up -d
+#   3. Crea tu cuenta de administrador:
+#      docker compose exec app node dist/cli.js create-admin --email tu@correo.com --name "Tu nombre"
+#
+# O hazlo todo con el instalador: bash <(curl -fsSL https://raw.githubusercontent.com/OWNER/estante/main/install.sh)
+name: estante
+
 services:
+  app:
+    image: ${ESTANTE_IMAGE:-ghcr.io/OWNER/estante:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://estante:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}@db:5432/estante
+      NODE_ENV: production
+      # Con "true" cualquiera puede crearse cuenta desde la pantalla de inicio.
+      # Si no, solo los administradores añaden gente (menú de tu cuenta → Equipo).
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+    ports:
+      # Quita esta sección si usas un proxy en la misma red (Coolify, Traefik, Caddy…).
+      - "${PORT:-3000}:3000"
+
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: estante
-      POSTGRES_PASSWORD: estante
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
       POSTGRES_DB: estante
-    ports:
-      - "5432:5432"
     volumes:
-      - estante-db:/var/lib/postgresql/data
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U estante -d estante"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
-  estante-db:
+  db:

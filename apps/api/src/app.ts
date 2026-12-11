@@ -7,6 +7,7 @@ import { HTTPException } from 'hono/http-exception';
 import { logger } from 'hono/logger';
 import { secureHeaders } from 'hono/secure-headers';
 import { env } from './env.js';
+import { adminRoutes } from './routes/admin.js';
 import { authRoutes } from './routes/auth.js';
 import { bookmarkRoutes } from './routes/bookmarks.js';
 import { folderRoutes } from './routes/folders.js';
@@ -17,6 +18,7 @@ const isExtension = (origin: string) => /^(chrome|moz|safari-web)-extension:\/\/
 const api = new Hono()
   .get('/health', (c) => c.json({ ok: true }))
   .route('/auth', authRoutes)
+  .route('/admin', adminRoutes)
   .route('/folders', folderRoutes)
   .route('/bookmarks', bookmarkRoutes)
   .route('/tags', tagRoutes)

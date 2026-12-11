@@ -1,0 +1,15 @@
+# Solo para desarrollo local: Postgres en localhost:5432 (npm run db:up).
+# Para instalar Estante en un servidor usa docker-compose.yml.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: estante
+      POSTGRES_PASSWORD: estante
+      POSTGRES_DB: estante
+    ports:
+      - "5432:5432"
+    volumes:
+      - estante-db:/var/lib/postgresql/data
+volumes:
+  estante-db:

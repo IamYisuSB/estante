@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, ne } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
@@ -14,7 +14,8 @@ const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) =>
 export const SESSION_COOKIE = 'estante_session';
 const SESSION_DAYS = 90;
 
-export type AuthUser = { id: string; email: string; name: string };
+export type Role = 'admin' | 'member';
+export type AuthUser = { id: string; email: string; name: string; role: Role };
 export type AppEnv = { Variables: { user: AuthUser; sessionId: string } };
 
 // ── Contraseñas ────────────────────────────────────────────────────────────
@@ -74,7 +75,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 
   const id = hashToken(token);
   const [row] = await db
-    .select({ id: users.id, email: users.email, name: users.name })
+    .select({ id: users.id, email: users.email, name: users.name, role: users.role })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
@@ -85,6 +86,19 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   c.set('sessionId', id);
   await next();
 });
+
+/** Solo administradores (usar después de requireAuth). */
+export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.get('user').role !== 'admin') throw new HTTPException(403, { message: 'Solo para administradores' });
+  await next();
+});
+
+/** Cierra todas las sesiones de un usuario, menos la indicada (p. ej. al cambiar la contraseña). */
+export async function destroyUserSessions(userId: string, exceptSessionId?: string) {
+  await db
+    .delete(sessions)
+    .where(exceptSessionId ? and(eq(sessions.userId, userId), ne(sessions.id, exceptSessionId)) : eq(sessions.userId, userId));
+}
 
 // ── Límite de intentos de login (en memoria, suficiente para una instancia) ──
 

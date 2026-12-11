@@ -11,13 +11,69 @@ packages/
   shared/     Tipos y cliente de la API, comunes a la web y la extensión
 ```
 
+## Instalación en tu servidor
+
+Necesitas un servidor con Docker (y el plugin `docker compose`).
+
+### Con el instalador (recomendado)
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/OWNER/estante/main/install.sh)
+```
+
+Te pregunta el puerto y los datos de tu cuenta de administrador, genera la contraseña de la base de datos,
+arranca los contenedores en `~/estante` y crea tu cuenta. Volver a ejecutarlo **actualiza** a la última versión
+sin tocar tus datos.
+
+### A mano
+
+```bash
+mkdir estante && cd estante
+curl -fsSLO https://raw.githubusercontent.com/OWNER/estante/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/OWNER/estante/main/.env.example -o .env   # y edita POSTGRES_PASSWORD
+docker compose up -d
+docker compose exec app node dist/cli.js create-admin --email tu@correo.com --name "Tu nombre"
+```
+
+Actualizar: `docker compose pull && docker compose up -d` (las migraciones se aplican solas).
+
+### Con Coolify
+
+- **Docker Compose**: nuevo recurso → *Docker Compose* → pega `docker-compose.yml`, define `POSTGRES_PASSWORD`
+  y quita la sección `ports` (Coolify pone el dominio y el HTTPS). Después, en la terminal del contenedor `app`:
+  `node dist/cli.js create-admin --email tu@correo.com`.
+- **Desde el código**: recurso *PostgreSQL* + aplicación con el **Dockerfile** de la raíz (puerto `3000`) y las
+  variables `DATABASE_URL` y `NODE_ENV=production`.
+
+### Equipo y cuentas
+
+- La primera cuenta (o la que crea el instalador) es **administradora**.
+- Cada persona tiene su **biblioteca privada**. Los administradores añaden gente, cambian roles,
+  restablecen contraseñas y borran cuentas desde el menú de su cuenta → **Equipo**.
+- `ALLOW_REGISTRATION=true` permite que cualquiera se registre desde la pantalla de inicio.
+- ¿Has perdido la contraseña de admin?
+  `docker compose exec app node dist/cli.js reset-password --email tu@correo.com`
+
+### Copias de seguridad
+
+```bash
+docker compose exec -T db pg_dump -U estante estante > estante-$(date +%F).sql     # copia
+docker compose exec -T db psql -U estante estante < estante-2026-01-01.sql         # restaurar (en una instalación vacía)
+```
+
+### Versiones
+
+Cada push a `main` publica `ghcr.io/OWNER/estante:latest`. Al crear una etiqueta `vX.Y.Z` se publica además
+`:X.Y.Z` y se adjuntan los zip de la extensión a la versión de GitHub
+([.github/workflows/release.yml](.github/workflows/release.yml)).
+
 ## Desarrollo
 
 Requisitos: Node 22+ y Docker.
 
 ```bash
 npm install
-npm run db:up                         # Postgres en localhost:5432
+npm run db:up                         # Postgres en localhost:5432 (docker-compose.dev.yml)
 cp apps/api/.env.example apps/api/.env
 npm run dev:api                       # http://localhost:3000 (aplica migraciones al arrancar)
 npm run dev:web                       # http://localhost:5173 (redirige /api a la 3000)
@@ -26,8 +82,8 @@ npm run dev:web                       # http://localhost:5173 (redirige /api a l
 Atajos de la web: `Ctrl K` / `⌘K` buscar · `N` guardar enlace · arrastra tarjetas a una carpeta
 de la barra lateral para moverlas (o a «Archivo» para archivarlas).
 
-La primera cuenta se crea con `POST /api/auth/register`. Después el registro se cierra,
-salvo que pongas `ALLOW_REGISTRATION=true`.
+La primera cuenta se crea con `POST /api/auth/register` (o con `node dist/cli.js create-admin`) y es
+administradora. Después el registro se cierra, salvo que pongas `ALLOW_REGISTRATION=true`.
 
 ### Extensión
 
@@ -71,7 +127,12 @@ Los errores siempre son `{ "error": "mensaje" }`.
 | POST | `/api/auth/register` | `{ email, name, password }` → `{ user, token }` |
 | POST | `/api/auth/login` | `{ email, password }` → `{ user, token }` (máx. 10 fallos / 15 min) |
 | POST | `/api/auth/logout` | Cierra la sesión actual |
-| GET | `/api/auth/me` | Usuario actual |
+| GET | `/api/auth/me` | Usuario actual (`role`: `admin` o `member`) |
+| PATCH | `/api/auth/me` | `{ name?, currentPassword?, newPassword? }`. Cambiar la contraseña cierra tus otras sesiones |
+| GET | `/api/admin/users` | *(admin)* Cuentas con su número de marcadores |
+| POST | `/api/admin/users` | *(admin)* `{ email, name, password, role }` |
+| PATCH | `/api/admin/users/:id` | *(admin)* `{ name?, role?, password? }`. Siempre queda al menos un admin |
+| DELETE | `/api/admin/users/:id` | *(admin)* Borra la cuenta y toda su biblioteca (no la tuya) |
 | GET | `/api/folders` | Carpetas (lista plana con `parentId` y `count`) + `totals { all, unfiled, archived }` |
 | POST | `/api/folders` | `{ name, parentId?, icon? }`. Sin `parentId` = colección |
 | PATCH | `/api/folders/:id` | `{ name?, parentId?, icon?, position? }` (impide ciclos) |
@@ -97,9 +158,3 @@ Filtros de `GET /api/bookmarks`:
 
 Al guardar un marcador, la API descarga en segundo plano el título, la descripción, la imagen og y el favicon.
 No pide páginas de IPs privadas ni locales.
-
-## Despliegue (Coolify)
-
-- Recurso **PostgreSQL** en Coolify → copiar su URL interna.
-- Aplicación desde este repo con **Dockerfile** (raíz), puerto `3000`. Sirve la web y la API en el mismo dominio.
-- Variables: `DATABASE_URL`, `NODE_ENV=production`.

@@ -1,6 +1,9 @@
 // Tipos y cliente de la API de Estante, compartidos por la web y la extensión.
 
-export type User = { id: string; email: string; name: string };
+export type Role = 'admin' | 'member';
+export type User = { id: string; email: string; name: string; role: Role };
+/** Usuario visto desde la gestión del equipo (solo administradores). */
+export type TeamMember = User & { createdAt: string; bookmarks: number };
 
 export type Folder = {
   id: string;
@@ -139,6 +142,16 @@ export function createApi(opts: ApiOptions = {}) {
       register: (email: string, name: string, password: string) =>
         request<{ user: User; token: string }>('POST', '/auth/register', { email, name, password }),
       logout: () => request<void>('POST', '/auth/logout'),
+      updateMe: (data: { name?: string; currentPassword?: string; newPassword?: string }) =>
+        request<{ user: User }>('PATCH', '/auth/me', data),
+    },
+    admin: {
+      users: () => request<{ users: TeamMember[] }>('GET', '/admin/users'),
+      createUser: (data: { email: string; name: string; password: string; role: Role }) =>
+        request<{ user: TeamMember }>('POST', '/admin/users', data),
+      updateUser: (id: string, data: { name?: string; role?: Role; password?: string }) =>
+        request<{ user: TeamMember }>('PATCH', `/admin/users/${id}`, data),
+      removeUser: (id: string) => request<void>('DELETE', `/admin/users/${id}`),
     },
     folders: {
       list: () => request<{ folders: Folder[]; totals: FolderTotals }>('GET', '/folders'),

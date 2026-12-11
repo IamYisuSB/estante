@@ -28,6 +28,8 @@ export const users = pgTable('users', {
   email: text().notNull().unique(),
   name: text().notNull(),
   passwordHash: text().notNull(),
+  /** 'admin' gestiona las cuentas; 'member' solo usa su biblioteca. */
+  role: text({ enum: ['admin', 'member'] }).notNull().default('member'),
   createdAt: createdAt(),
 });
 
