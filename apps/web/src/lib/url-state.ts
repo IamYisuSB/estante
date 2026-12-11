@@ -9,7 +9,7 @@ export type ViewState = {
   folder?: string;
   tag?: string;
   q?: string;
-  sort?: 'recent' | 'oldest' | 'title' | 'relevance';
+  sort?: 'recent' | 'oldest' | 'title' | 'relevance' | 'visited';
   view?: 'grid' | 'list';
   /** marcador abierto en el cajón */
   b?: string;

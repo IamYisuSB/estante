@@ -19,10 +19,10 @@ import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, queryClient } from '../lib/api';
-import { displayUrl, formatDate, formatDateTime } from '../lib/format';
-import { invalidateLibrary, useBookmark, useUpdateBookmark } from '../lib/queries';
+import { displayUrl, formatDate, formatDateTime, timeAgo } from '../lib/format';
+import { invalidateLibrary, trackVisit, useBookmark, useUpdateBookmark } from '../lib/queries';
 import { toast } from '../lib/toast';
-import { ConfirmDialog, Favicon, FolderPicker } from './ui';
+import { ConfirmDialog, Favicon, FolderPicker, TagCombo } from './ui';
 
 export function BookmarkDrawer({
   id,
@@ -145,7 +145,7 @@ function DrawerBody({
 
       <div className="flex-1 overflow-y-auto px-5 pb-6">
         {b.imageUrl && (
-          <a href={b.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded border border-ink/[.13]">
+          <a href={b.url} target="_blank" rel="noreferrer" onClick={() => trackVisit(b.id)} className="block overflow-hidden rounded border border-ink/[.13]">
             <img src={b.imageUrl} alt="" referrerPolicy="no-referrer" className="h-44 w-full object-cover" />
           </a>
         )}
@@ -155,6 +155,7 @@ function DrawerBody({
           href={b.url}
           target="_blank"
           rel="noreferrer"
+          onClick={() => trackVisit(b.id)}
           className="group mt-1.5 flex items-center gap-2 text-[12.5px] text-ink/50 hover:text-ink"
         >
           <Favicon src={b.faviconUrl} />
@@ -179,6 +180,16 @@ function DrawerBody({
             <TagEditor tags={b.tags} onChange={(tags) => save({ id: b.id, tags })} />
           </Prop>
           <Prop label="Guardado">{formatDateTime(b.createdAt)}</Prop>
+          <Prop label="Última visita">
+            {b.lastVisitedAt ? (
+              <span title={formatDateTime(b.lastVisitedAt)}>
+                {timeAgo(b.lastVisitedAt)}
+                <span className="text-ink/45"> · {b.visitCount} {b.visitCount === 1 ? 'visita' : 'visitas'}</span>
+              </span>
+            ) : (
+              <span className="text-ink/45">Aún no la has vuelto a abrir</span>
+            )}
+          </Prop>
         </dl>
 
         <hr className="my-4 border-ink/10" />
@@ -189,7 +200,7 @@ function DrawerBody({
       </div>
 
       <div className="flex shrink-0 gap-2 border-t border-ink/10 px-5 py-3.5">
-        <a href={b.url} target="_blank" rel="noreferrer" className="btn btn-primary h-[38px] flex-1 justify-center">
+        <a href={b.url} target="_blank" rel="noreferrer" onClick={() => trackVisit(b.id)} className="btn btn-primary h-[38px] flex-1 justify-center">
           <ArrowSquareOutIcon size={15} /> Abrir página
         </a>
         <FolderPicker roots={roots} value={b.folderId} onChange={move}>
@@ -274,16 +285,8 @@ function EditableTitle({ value, onSave }: { value: string; onSave: (v: string) =
 
 function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => Promise<unknown> }) {
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState('');
-
-  const add = () => {
-    const names = draft
-      .split(',')
-      .map((t) => t.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-'))
-      .filter(Boolean);
-    setDraft('');
-    setAdding(false);
-    if (names.length) onChange([...new Set([...tags, ...names])]).catch(() => {});
+  const add = (name: string | null) => {
+    if (name && !tags.includes(name)) onChange([...tags, name]).catch(() => {});
   };
 
   return (
@@ -297,20 +300,19 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
         </span>
       ))}
       {adding ? (
-        <input
-          className="h-6 w-28 rounded-[3px] border border-ink/30 px-1.5 text-xs outline-none"
+        <TagCombo
           autoFocus
-          value={draft}
-          placeholder="nueva-etiqueta"
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={add}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') add();
-            if (e.key === 'Escape') {
-              e.stopPropagation();
-              setDraft('');
-              setAdding(false);
-            }
+          exclude={tags}
+          placeholder="etiqueta…"
+          className="h-6 w-32 rounded-[3px] border border-ink/30 px-1.5 text-xs leading-6"
+          onPick={(name) => {
+            add(name);
+            setAdding(false);
+          }}
+          onEscape={() => setAdding(false)}
+          onBlur={(pending) => {
+            add(pending);
+            setAdding(false);
           }}
         />
       ) : (

@@ -14,6 +14,7 @@ import {
   normalizeTag,
   refreshMetadata,
   refreshMetadataInBackground,
+  registerVisit,
   setBookmarkTags,
   withTagsAndCounts,
 } from '../lib/bookmarks.js';
@@ -55,7 +56,7 @@ const listQuery = z.object({
   hasHighlights: z.enum(['true']).optional(),
   /** solo los guardados en los últimos N días */
   days: z.coerce.number().int().positive().max(3650).optional(),
-  sort: z.enum(['recent', 'oldest', 'title', 'relevance']).default('recent'),
+  sort: z.enum(['recent', 'oldest', 'title', 'relevance', 'visited']).default('recent'),
   limit: z.coerce.number().int().min(1).max(200).default(60),
   offset: z.coerce.number().int().min(0).default(0),
 });
@@ -112,6 +113,8 @@ export const bookmarkRoutes = new Hono<AppEnv>()
         ? [asc(bookmarks.createdAt)]
         : q.sort === 'title'
           ? [asc(sql`lower(${bookmarks.title})`)]
+          : q.sort === 'visited'
+            ? [sql`${bookmarks.lastVisitedAt} desc nulls last`, desc(bookmarks.createdAt)]
           : q.sort === 'relevance' && rank
             ? [desc(rank), desc(bookmarks.createdAt)]
             : [desc(bookmarks.createdAt)];
@@ -140,6 +143,15 @@ export const bookmarkRoutes = new Hono<AppEnv>()
       .where(and(eq(bookmarks.userId, userId), eq(bookmarks.url, url.toString())))
       .limit(1);
     return c.json({ bookmark: row ? await getBookmarkDetail(userId, row.id) : null });
+  })
+
+  /**
+   * La extensión avisa de que se ha abierto una página. Si está guardada, anota la visita.
+   * Responde si la página está guardada (sirve también para la marca ✓ del icono).
+   */
+  .post('/visit', validate('json', z.object({ url: urlSchema })), async (c) => {
+    const visit = await registerVisit(c.get('user').id, { url: c.req.valid('json').url.toString() });
+    return c.json({ saved: !!visit, visit });
   })
 
   .post(
@@ -301,6 +313,13 @@ export const bookmarkRoutes = new Hono<AppEnv>()
       throw new HTTPException(502, { message: `No se pudo leer la página: ${err instanceof Error ? err.message : err}` });
     }
     return c.json({ bookmark: await getBookmarkDetail(userId, id) });
+  })
+
+  /** La web avisa de que has abierto el marcador. */
+  .post('/:id/visit', idParam, async (c) => {
+    const visit = await registerVisit(c.get('user').id, { id: c.req.valid('param').id });
+    if (!visit) throw new HTTPException(404, { message: 'Marcador no encontrado' });
+    return c.json({ visit });
   })
 
   .post(

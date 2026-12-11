@@ -25,6 +25,7 @@ const SORTS: { value: NonNullable<ViewState['sort']>; label: string }[] = [
   { value: 'recent', label: 'Recientes primero' },
   { value: 'oldest', label: 'Antiguos primero' },
   { value: 'title', label: 'Título (A–Z)' },
+  { value: 'visited', label: 'Visitados recientemente' },
   { value: 'relevance', label: 'Más relevantes' },
 ];
 const MAX_TABS = 7;

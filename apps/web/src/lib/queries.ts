@@ -95,3 +95,14 @@ export function useUpdateBookmark() {
     },
   });
 }
+
+/** Anota que has abierto un marcador desde la web (sin esperar ni molestar si falla). */
+export function trackVisit(id: string) {
+  api.bookmarks
+    .visit(id)
+    .then(() => {
+      queryClient.invalidateQueries({ queryKey: ['bookmark', id] });
+      queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+    })
+    .catch(() => {});
+}

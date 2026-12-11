@@ -23,3 +23,16 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase() ?? '')
     .join('');
+
+const rtf = new Intl.RelativeTimeFormat('es', { numeric: 'auto' });
+/** "hace 5 minutos", "ayer", "hace 3 semanas"… */
+export function timeAgo(iso: string) {
+  const secs = (new Date(iso).getTime() - Date.now()) / 1000;
+  const steps: [Intl.RelativeTimeFormatUnit, number][] = [
+    ['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60],
+  ];
+  for (const [unit, size] of steps) {
+    if (Math.abs(secs) >= size) return rtf.format(Math.round(secs / size), unit);
+  }
+  return 'hace un momento';
+}

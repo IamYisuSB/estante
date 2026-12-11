@@ -8,6 +8,9 @@ type DbLike = typeof db | Tx;
 
 export const normalizeTag = (name: string) => name.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-');
 
+/** Clave para comparar etiquetas sin tildes ni mayúsculas: "Tipografía" y "tipografia" son la misma. */
+export const tagKey = (name: string) => normalizeTag(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 /** Comprueba que la carpeta existe y es del usuario. */
 export async function assertFolder(userId: string, folderId: string, tx: DbLike = db) {
   const [row] = await tx
@@ -20,9 +23,27 @@ export async function assertFolder(userId: string, folderId: string, tx: DbLike 
 
 /** Sustituye las etiquetas de un marcador, creando las que no existan. */
 export async function setBookmarkTags(tx: DbLike, userId: string, bookmarkId: string, names: string[]) {
-  const clean = [...new Set(names.map(normalizeTag).filter(Boolean))];
   await tx.delete(bookmarkTags).where(eq(bookmarkTags.bookmarkId, bookmarkId));
-  if (clean.length === 0) return;
+  const wanted = names.map(normalizeTag).filter(Boolean);
+  if (wanted.length === 0) return;
+
+  // Reutilizar la etiqueta existente si solo cambia en tildes o mayúsculas.
+  // Si ya hay varias variantes (p. ej. "tipografía" y "tipografia"), gana la más usada.
+  const existing = await tx
+    .select({ name: tags.name })
+    .from(tags)
+    .leftJoin(bookmarkTags, eq(bookmarkTags.tagId, tags.id))
+    .where(eq(tags.userId, userId))
+    .groupBy(tags.id)
+    .orderBy(sql`count(${bookmarkTags.bookmarkId}) desc`, tags.createdAt);
+  const byKey = new Map<string, string>();
+  for (const t of existing) if (!byKey.has(tagKey(t.name))) byKey.set(tagKey(t.name), t.name);
+  const picked = new Map<string, string>();
+  for (const n of wanted) {
+    const key = tagKey(n);
+    if (!picked.has(key)) picked.set(key, byKey.get(key) ?? n);
+  }
+  const clean = [...picked.values()];
 
   await tx
     .insert(tags)
@@ -47,6 +68,8 @@ export const bookmarkColumns = {
   imageUrl: bookmarks.imageUrl,
   note: bookmarks.note,
   archivedAt: bookmarks.archivedAt,
+  lastVisitedAt: bookmarks.lastVisitedAt,
+  visitCount: bookmarks.visitCount,
   createdAt: bookmarks.createdAt,
   updatedAt: bookmarks.updatedAt,
 };
@@ -129,3 +152,21 @@ export const folderSubtree = (userId: string, folderId: string) => sql`(
     select f.id from ${folders} f join sub on f.parent_id = sub.id
   ) select id from sub
 )`;
+
+/**
+ * Anota una visita. Las recargas seguidas (menos de 5 minutos) actualizan la fecha
+ * pero no suman otra visita.
+ */
+export async function registerVisit(userId: string, where: { id: string } | { url: string }) {
+  const [row] = await db
+    .update(bookmarks)
+    .set({
+      lastVisitedAt: sql`now()`,
+      visitCount: sql`${bookmarks.visitCount} + case
+        when ${bookmarks.lastVisitedAt} is null or ${bookmarks.lastVisitedAt} < now() - interval '5 minutes' then 1
+        else 0 end`,
+    })
+    .where(and(eq(bookmarks.userId, userId), 'id' in where ? eq(bookmarks.id, where.id) : eq(bookmarks.url, where.url)))
+    .returning({ id: bookmarks.id, lastVisitedAt: bookmarks.lastVisitedAt, visitCount: bookmarks.visitCount });
+  return row ?? null;
+}

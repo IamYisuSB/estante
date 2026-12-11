@@ -1,8 +1,10 @@
 import { flattenTree, type FolderNode } from '@estante/shared';
-import { CheckIcon, FolderSimpleIcon, GlobeSimpleIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
+import { normalizeTag, suggestTags, tagKey } from '@estante/shared';
+import { CheckIcon, FolderSimpleIcon, GlobeSimpleIcon, PlusIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useTags } from '../lib/queries';
 
 // ── Favicon con respaldo ───────────────────────────────────────────────────
 
@@ -196,17 +198,143 @@ export function FolderPicker({
   );
 }
 
-/** Campo de etiquetas: escribe y pulsa Enter o coma. */
-export function TagInput({ value, onChange, id }: { value: string[]; onChange: (tags: string[]) => void; id?: string }) {
+/**
+ * Campo para escribir una etiqueta con sugerencias de las que ya tienes.
+ * Enter/Tab: elige la sugerencia marcada (o crea la escrita). Flechas: moverse.
+ * Si lo escrito coincide con una existente salvo tildes/mayúsculas, usa la existente.
+ */
+export function TagCombo({
+  exclude,
+  onPick,
+  onEscape,
+  onBackspaceEmpty,
+  onBlur,
+  autoFocus,
+  placeholder,
+  id,
+  className = '',
+}: {
+  exclude: string[];
+  onPick: (name: string) => void;
+  onEscape?: () => void;
+  onBackspaceEmpty?: () => void;
+  /** Al salir del campo, con lo que quedara escrito (ya resuelto a una etiqueta existente si coincide). */
+  onBlur?: (pending: string | null) => void;
+  autoFocus?: boolean;
+  placeholder?: string;
+  id?: string;
+  className?: string;
+}) {
+  const all = useTags().data?.tags ?? [];
   const [draft, setDraft] = useState('');
-  const add = (raw: string) => {
-    const names = raw
-      .split(',')
-      .map((t) => t.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-'))
-      .filter(Boolean);
-    if (names.length) onChange([...new Set([...value, ...names])]);
+  const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(false);
+
+  const key = tagKey(draft);
+  const suggestions = suggestTags(all, draft, exclude);
+  const exact = key ? all.find((t) => tagKey(t.name) === key) : undefined;
+  // Opciones: sugerencias + "Crear «x»" si no existe ninguna igual.
+  const options: { name: string; count?: number; isNew?: boolean }[] = [...suggestions];
+  if (key && !exact && !exclude.some((e) => tagKey(e) === key)) options.push({ name: normalizeTag(draft), isNew: true });
+  const open = focused && (draft.length > 0 || suggestions.length > 0) && options.length > 0;
+
+  useEffect(() => setActive(0), [draft]);
+
+  const resolve = (raw: string) => {
+    const k = tagKey(raw);
+    if (!k) return null;
+    return all.find((t) => tagKey(t.name) === k)?.name ?? normalizeTag(raw);
+  };
+  const pick = (name: string) => {
+    onPick(name);
     setDraft('');
   };
+
+  return (
+    <div className={`relative ${className}`}>
+      <input
+        id={id}
+        className="w-full bg-transparent outline-none placeholder:text-ink/40"
+        placeholder={placeholder}
+        value={draft}
+        autoFocus={autoFocus}
+        autoComplete="off"
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          onBlur?.(resolve(draft));
+          setDraft('');
+        }}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v.endsWith(',')) {
+            const name = resolve(v.slice(0, -1));
+            if (name) pick(name);
+            else setDraft('');
+          } else setDraft(v);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && open) {
+            e.preventDefault();
+            setActive((a) => (a + 1) % options.length);
+          } else if (e.key === 'ArrowUp' && open) {
+            e.preventDefault();
+            setActive((a) => (a - 1 + options.length) % options.length);
+          } else if ((e.key === 'Enter' || (e.key === 'Tab' && draft)) && (draft || open)) {
+            const chosen = open ? options[active] : undefined;
+            const name = chosen ? chosen.name : resolve(draft);
+            if (name) {
+              e.preventDefault();
+              pick(name);
+            }
+          } else if (e.key === 'Escape') {
+            e.stopPropagation();
+            setDraft('');
+            onEscape?.();
+          } else if (e.key === 'Backspace' && !draft) {
+            onBackspaceEmpty?.();
+          }
+        }}
+      />
+      {open && (
+        <ul
+          role="listbox"
+          className="menu absolute top-full left-0 z-50 mt-1.5 w-56 max-w-[80vw]"
+          onMouseDown={(e) => e.preventDefault() /* que no se pierda el foco al hacer clic */}
+        >
+          {options.map((o, i) => (
+            <li
+              key={o.name + (o.isNew ? '-new' : '')}
+              role="option"
+              aria-selected={i === active}
+              className={`menu-item ${i === active ? 'bg-ink/[.05] text-ink' : ''}`}
+              onMouseEnter={() => setActive(i)}
+              onClick={() => pick(o.name)}
+            >
+              {o.isNew ? (
+                <>
+                  <PlusIcon size={12} className="text-ink/45" />
+                  <span className="flex-1 truncate">
+                    Crear <b className="font-semibold">{o.name}</b>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="flex-1 truncate">{o.name}</span>
+                  <em className="text-xs text-ink/40 not-italic">{o.count}</em>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Campo de etiquetas con chips (diálogo "Guardar enlace"). */
+export function TagInput({ value, onChange, id }: { value: string[]; onChange: (tags: string[]) => void; id?: string }) {
+  const add = (name: string | null) => name && !value.includes(name) && onChange([...value, name]);
   return (
     <div className="input flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1.5">
       {value.map((t) => (
@@ -217,21 +345,14 @@ export function TagInput({ value, onChange, id }: { value: string[]; onChange: (
           </button>
         </span>
       ))}
-      <input
+      <TagCombo
         id={id}
-        className="min-w-24 flex-1 bg-transparent outline-none placeholder:text-ink/40"
+        className="min-w-24 flex-1"
+        exclude={value}
         placeholder={value.length ? '' : 'tipografía, ui-kit…'}
-        value={draft}
-        onChange={(e) => (e.target.value.endsWith(',') ? add(e.target.value) : setDraft(e.target.value))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && draft.trim()) {
-            e.preventDefault();
-            add(draft);
-          } else if (e.key === 'Backspace' && !draft && value.length) {
-            onChange(value.slice(0, -1));
-          }
-        }}
-        onBlur={() => draft.trim() && add(draft)}
+        onPick={add}
+        onBlur={add}
+        onBackspaceEmpty={() => value.length && onChange(value.slice(0, -1))}
       />
     </div>
   );

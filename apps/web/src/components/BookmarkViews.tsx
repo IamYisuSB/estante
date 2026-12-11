@@ -1,7 +1,8 @@
 import type { Bookmark } from '@estante/shared';
 import { ArrowSquareOutIcon, HighlighterIcon, NoteIcon } from '@phosphor-icons/react';
 import { useState, type DragEvent } from 'react';
-import { displayUrl, formatDate } from '../lib/format';
+import { displayUrl, formatDate, timeAgo } from '../lib/format';
+import { trackVisit } from '../lib/queries';
 import { DRAG_TYPE } from './Sidebar';
 import { Favicon } from './ui';
 
@@ -45,7 +46,7 @@ function Card({ b, selected, onOpen }: { b: Bookmark; selected: boolean; onOpen:
         href={b.url}
         target="_blank"
         rel="noreferrer"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => (e.stopPropagation(), trackVisit(b.id))}
         title="Abrir página"
         className="absolute top-5 right-5 z-[2] grid size-7 place-items-center rounded bg-white/95 text-ink/70 opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
       >
@@ -170,12 +171,17 @@ export function BookmarkList({ items, selectedId, onOpen }: Props) {
               <span key={t} className="tag">{t}</span>
             ))}
           </span>
-          <span className="w-24 text-right text-xs text-ink/45">{formatDate(b.createdAt)}</span>
+          <span
+            className="w-24 text-right text-xs text-ink/45"
+            title={b.lastVisitedAt ? `Última visita ${timeAgo(b.lastVisitedAt)}` : 'Sin visitas desde que la guardaste'}
+          >
+            {formatDate(b.createdAt)}
+          </span>
           <a
             href={b.url}
             target="_blank"
             rel="noreferrer"
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => (e.stopPropagation(), trackVisit(b.id))}
             title="Abrir página"
             className="grid size-7 place-items-center rounded text-ink/45 opacity-0 group-hover:opacity-100 hover:bg-ink/[.05] hover:text-ink focus-visible:opacity-100"
           >

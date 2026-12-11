@@ -25,6 +25,9 @@ export type Bookmark = {
   imageUrl: string | null;
   note: string | null;
   archivedAt: string | null;
+  /** Última vez que se abrió (desde la extensión o la web). */
+  lastVisitedAt: string | null;
+  visitCount: number;
   createdAt: string;
   updatedAt: string;
   tags: string[];
@@ -44,7 +47,7 @@ export type BookmarkQuery = {
   hasNote?: boolean;
   hasHighlights?: boolean;
   days?: number;
-  sort?: 'recent' | 'oldest' | 'title' | 'relevance';
+  sort?: 'recent' | 'oldest' | 'title' | 'relevance' | 'visited';
   limit?: number;
   offset?: number;
 };
@@ -161,6 +164,11 @@ export function createApi(opts: ApiOptions = {}) {
       bulk: (ids: string[], action: 'move' | 'archive' | 'unarchive' | 'delete', folderId?: string | null) =>
         request<void>('POST', '/bookmarks/bulk', { ids, action, folderId }),
       refresh: (id: string) => request<{ bookmark: BookmarkDetail }>('POST', `/bookmarks/${id}/refresh`),
+      /** Anota que has abierto el marcador. */
+      visit: (id: string) =>
+        request<{ visit: { lastVisitedAt: string; visitCount: number } }>('POST', `/bookmarks/${id}/visit`),
+      /** Anota la visita a una URL si está guardada; dice si lo está. */
+      visitUrl: (url: string) => request<{ saved: boolean }>('POST', '/bookmarks/visit', { url }),
       addHighlight: (id: string, text: string) =>
         request<{ highlight: Highlight }>('POST', `/bookmarks/${id}/highlights`, { text }),
     },
@@ -222,4 +230,28 @@ export function flattenTree(roots: FolderNode[]) {
   };
   roots.forEach(walk);
   return out;
+}
+
+// ── Utilidades de etiquetas ────────────────────────────────────────────────
+
+export const normalizeTag = (name: string) => name.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-');
+
+/** Clave sin tildes ni mayúsculas: "Tipografía" y "tipografia" cuentan como la misma etiqueta. */
+export const tagKey = (name: string) => normalizeTag(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * Sugerencias para lo que estás escribiendo: primero las que empiezan igual,
+ * luego las que lo contienen; dentro de cada grupo, las más usadas.
+ */
+export function suggestTags(all: { name: string; count: number }[], draft: string, exclude: string[] = [], max = 6) {
+  const key = tagKey(draft);
+  const skip = new Set(exclude.map(tagKey));
+  return all
+    .filter((t) => !skip.has(tagKey(t.name)) && (!key || tagKey(t.name).includes(key)))
+    .sort((a, b) => {
+      const ap = tagKey(a.name).startsWith(key) ? 0 : 1;
+      const bp = tagKey(b.name).startsWith(key) ? 0 : 1;
+      return ap - bp || b.count - a.count || a.name.localeCompare(b.name);
+    })
+    .slice(0, max);
 }

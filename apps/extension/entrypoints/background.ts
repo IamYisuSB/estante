@@ -49,8 +49,9 @@ export default defineBackground(() => {
 
   // ── Marca ✓ en el icono si la página ya está guardada ────────────────────
   browser.tabs.onActivated.addListener(({ tabId }) => browser.tabs.get(tabId).then((t) => updateBadge(tabId, t.url)));
+  // Al terminar de cargar una página: si está guardada, anotar la visita (y poner la marca ✓).
   browser.tabs.onUpdated.addListener((tabId, change, tab) => {
-    if (change.status === 'complete') updateBadge(tabId, tab.url);
+    if (change.status === 'complete') updateBadge(tabId, tab.url, { visit: true });
   });
   browser.runtime.onMessage.addListener((msg: unknown) => {
     const m = msg as { type?: string; tabId?: number };
@@ -98,13 +99,15 @@ async function saveHighlight(url: string, text: string, tab?: Browser.tabs.Tab) 
   });
 }
 
-async function updateBadge(tabId: number, url?: string) {
+/** Marca ✓ si la página está guardada. Con `visit`, además anota la visita en Estante. */
+async function updateBadge(tabId: number, url?: string, opts: { visit?: boolean } = {}) {
   try {
     if (!isSavable(url) || !(await tokenItem.getValue())) {
       await browser.action.setBadgeText({ tabId, text: '' });
       return;
     }
-    const { bookmark } = await (await getApi()).bookmarks.lookup(url!);
+    const api = await getApi();
+    const bookmark = opts.visit ? (await api.bookmarks.visitUrl(url!)).saved : (await api.bookmarks.lookup(url!)).bookmark;
     await browser.action.setBadgeBackgroundColor({ tabId, color: '#FFC601' });
     if (browser.action.setBadgeTextColor) await browser.action.setBadgeTextColor({ tabId, color: '#0A0A0A' });
     await browser.action.setBadgeText({ tabId, text: bookmark ? '✓' : '' });

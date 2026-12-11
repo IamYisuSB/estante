@@ -84,6 +84,9 @@ export const bookmarks = pgTable(
     imageUrl: text(),
     note: text(),
     archivedAt: timestamp({ withTimezone: true }),
+    /** Última vez que abriste la página (lo anotan la extensión y la web). */
+    lastVisitedAt: timestamp({ withTimezone: true }),
+    visitCount: integer().notNull().default(0),
     metadataFetchedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -98,6 +101,7 @@ export const bookmarks = pgTable(
     uniqueIndex().on(t.userId, t.url),
     index().on(t.userId, t.folderId),
     index().on(t.userId, t.createdAt),
+    index().on(t.userId, t.lastVisitedAt),
     index('bookmarks_search_idx').using('gin', t.searchVector),
   ],
 );
