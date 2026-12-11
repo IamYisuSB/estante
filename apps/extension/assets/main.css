@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "@fontsource/commissioner/400.css";
+@import "@fontsource/commissioner/500.css";
+@import "@fontsource/commissioner/600.css";
+@import "@fontsource/noticia-text/400.css";
+@import "@fontsource/noticia-text/700.css";
+@import "@estante/shared/theme.css";
+
+/*
+ * Chrome/Edge inyectan en las páginas de extensión su propia regla para body
+ * (fuente del sistema). Va fuera de capas, así que hay que ganarle también fuera de capas.
+ */
+body {
+  font-family: var(--font-sans);
+  font-size: 100%;
+}

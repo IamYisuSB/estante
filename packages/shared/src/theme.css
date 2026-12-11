@@ -1,0 +1,75 @@
+/* Tema de Estante (web y extensión). Requiere importar antes "tailwindcss" y las fuentes. */
+/* Paleta y tipografía de "Biblioteca — Archivo por ubicación" */
+@theme {
+  --font-sans: "Commissioner", system-ui, sans-serif;
+  --font-serif: "Noticia Text", Georgia, serif;
+  --color-ink: #0a0a0a;
+  --color-accent: #ffc601;
+  --color-accent-soft: #fff5cc;
+  --color-ok: #2e7d46;
+  --color-danger: #c2410c;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  button {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+}
+
+@layer components {
+  /* Textura de papel de las tarjetas */
+  .paper {
+    background-color: #fff;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+  }
+
+  .btn {
+    @apply inline-flex h-8 items-center gap-1.5 rounded border border-ink/25 bg-white px-3 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-ink/[.03] disabled:cursor-default disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-ink/85 bg-accent font-semibold hover:bg-[#f5be00];
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-ink/60 hover:bg-ink/[.04] hover:text-ink;
+  }
+  .btn-danger {
+    @apply border-danger/40 text-danger hover:bg-danger/5;
+  }
+
+  .input {
+    @apply h-9 w-full rounded border border-ink/15 bg-white px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] outline-none placeholder:text-ink/40 focus:border-ink/50;
+  }
+  textarea.input {
+    @apply h-auto py-2 leading-relaxed;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs text-ink/55;
+  }
+
+  .tag {
+    @apply inline-flex items-center gap-1 rounded-[2px] border border-ink/[.18] px-[5px] py-px text-[11.5px] whitespace-nowrap text-ink/60;
+  }
+
+  .menu {
+    @apply z-50 min-w-48 rounded-md border border-ink/15 bg-white p-1 text-[13px] shadow-[0_8px_24px_rgba(10,10,10,.12)];
+  }
+  .menu-item {
+    @apply flex h-8 cursor-pointer items-center gap-2 rounded px-2 text-ink/80 outline-none select-none data-[highlighted]:bg-ink/[.05] data-[highlighted]:text-ink;
+  }
+  .menu-sep {
+    @apply my-1 h-px bg-ink/10;
+  }
+}

@@ -6,7 +6,7 @@ Gestor de marcadores personal: extensión (Chrome, Edge, Firefox) + panel web, c
 apps/
   api/        Hono + Drizzle + PostgreSQL (en producción sirve también la web)
   web/        React + Vite + Tailwind + TanStack Query
-  extension/  (próximamente) WXT + React
+  extension/  WXT + React: popup, panel lateral y menú del clic derecho (Chrome, Edge, Firefox)
 packages/
   shared/     Tipos y cliente de la API, comunes a la web y la extensión
 ```
@@ -28,6 +28,31 @@ de la barra lateral para moverlas (o a «Archivo» para archivarlas).
 
 La primera cuenta se crea con `POST /api/auth/register`. Después el registro se cierra,
 salvo que pongas `ALLOW_REGISTRATION=true`.
+
+### Extensión
+
+```bash
+npm run dev:ext                       # abre un Chrome de pruebas con la extensión cargada y recarga al guardar
+npm run dev:ext -- -b firefox         # lo mismo en Firefox
+npm run build:ext                     # genera apps/extension/.output/estante-<versión>-{chrome,firefox}.zip
+```
+
+Al abrirla por primera vez pide el **servidor** (p. ej. `https://estante.tudominio.com`), email y contraseña.
+El servidor por defecto sale de `apps/extension/.env` (`WXT_SERVER_URL`).
+
+- **Popup** (icono o `Alt+Shift+S`): guarda la pestaña actual con carpeta, etiquetas, nota y el texto
+  seleccionado como resaltado. Si ya estaba guardada, permite editarla.
+- **Panel lateral** (botón del popup o `Alt+Shift+E`): la biblioteca por carpeta, con búsqueda y etiquetas.
+- **Clic derecho**: «Guardar página», «Guardar enlace» y «Guardar resaltado en Estante».
+- El icono muestra **✓** cuando la página actual ya está en tu estante.
+
+Instalar para uso diario:
+
+- **Chrome / Edge**: `chrome://extensions` (o `edge://extensions`) → activar *Modo desarrollador* →
+  *Cargar descomprimida* → carpeta `apps/extension/.output/chrome-mv3`.
+- **Firefox**: las extensiones sin firmar se borran al cerrar el navegador. Sube el zip de Firefox a
+  [addons.mozilla.org](https://addons.mozilla.org/developers/) como **«On your own» (unlisted)**: Mozilla
+  la firma gratis, no aparece en la tienda y te da un `.xpi` instalable.
 
 ### Cambiar el esquema de la base de datos
 
