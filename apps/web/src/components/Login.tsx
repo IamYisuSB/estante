@@ -1,13 +1,22 @@
 import { ApiError } from '@estante/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, queryClient } from '../lib/api';
 import { Brand } from './Brand';
 
-type Mode = 'login' | 'code' | 'register' | 'forgot' | 'forgot-sent';
+type Mode = 'login' | 'code' | 'register' | 'forgot' | 'forgot-sent' | 'unverified';
 
 /** Token de un enlace "elegir contraseña" (?reset=…), si lo hay en la URL. */
 export const resetTokenInUrl = () => new URLSearchParams(location.search).get('reset');
+/** Token de un enlace "confirma tu correo" (?verify=…). */
+export const verifyTokenInUrl = () => new URLSearchParams(location.search).get('verify');
+
+/** Vuelve a la pantalla de entrada (quitando el token de la URL), con un aviso opcional. */
+function leaveLink(notice?: string) {
+  if (notice) sessionStorage.setItem('estante:login-notice', notice);
+  history.replaceState(null, '', location.pathname);
+  location.reload();
+}
 
 function Card({ title, children, onSubmit }: { title: string; children: ReactNode; onSubmit: (e: FormEvent) => void }) {
   return (
@@ -33,6 +42,7 @@ export function Login() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(() => sessionStorage.getItem('estante:login-notice') ?? '');
   const [busy, setBusy] = useState(false);
+  const [resent, setResent] = useState(false);
 
   const go = (m: Mode) => {
     setMode(m);
@@ -51,16 +61,32 @@ export function Login() {
         go('forgot-sent');
         return;
       }
-      const { user } =
+      if (mode === 'unverified') {
+        await api.auth.resendVerification(email, password);
+        setResent(true);
+        return;
+      }
+      const res =
         mode === 'register'
           ? await api.auth.register(email, name, password)
           : await api.auth.login(email, password, mode === 'code' ? code : undefined);
+      if (!('user' in res)) {
+        // Registro con verificación: primero tiene que confirmar el correo.
+        setResent(false);
+        go('unverified');
+        setNotice('Cuenta creada. Te hemos mandado un correo para confirmarla.');
+        return;
+      }
       sessionStorage.removeItem('estante:login-notice');
-      queryClient.setQueryData(['me'], user);
+      queryClient.setQueryData(['me'], res.user);
     } catch (err) {
-      if (err instanceof ApiError && (err.data as { twoFactor?: boolean })?.twoFactor) {
+      const data = err instanceof ApiError ? (err.data as { twoFactor?: boolean; emailUnverified?: boolean }) : null;
+      if (data?.emailUnverified) {
+        setResent(false);
+        go('unverified');
+      } else if (data?.twoFactor) {
         // Contraseña correcta: falta (o falla) el código del segundo factor.
-        if (mode === 'code') setError(err.message);
+        if (mode === 'code') setError((err as Error).message);
         setMode('code');
         setCode('');
       } else setError(err instanceof Error ? err.message : String(err));
@@ -70,6 +96,27 @@ export function Login() {
   }
 
   const appName = status.data?.instanceName ?? 'Estante';
+
+  if (mode === 'unverified') {
+    return (
+      <Card title="Confirma tu correo" onSubmit={submit}>
+        {notice && <p className="mt-3 rounded bg-ok/10 px-3 py-2 text-[13px] text-ok">{notice}</p>}
+        <p className="mt-3 text-[13.5px] leading-relaxed text-ink/70">
+          Para entrar, abre el enlace que hemos mandado a <b>{email}</b>. Mira también en la carpeta de spam.
+        </p>
+        {resent && <p className="mt-3 text-[13px] text-ok">Te lo hemos vuelto a mandar.</p>}
+        {error && <p className="mt-3.5 text-[13px] text-danger">{error}</p>}
+        <button className="btn mt-5 h-9 w-full justify-center" disabled={busy || resent}>
+          {busy ? 'Enviando…' : 'Reenviar el correo'}
+        </button>
+        <p className="mt-4 text-center text-[13px] text-ink/55">
+          <button type="button" className={linkClass} onClick={() => go('login')}>
+            Volver
+          </button>
+        </p>
+      </Card>
+    );
+  }
 
   if (mode === 'forgot-sent') {
     return (
@@ -204,11 +251,7 @@ export function ResetPassword({ token }: { token: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const leave = (notice?: string) => {
-    if (notice) sessionStorage.setItem('estante:login-notice', notice);
-    history.replaceState(null, '', location.pathname);
-    location.reload();
-  };
+  const leave = leaveLink;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -277,6 +320,36 @@ export function ResetPassword({ token }: { token: string }) {
       <button className="btn btn-primary mt-5 h-9 w-full justify-center" disabled={busy}>
         {busy ? 'Guardando…' : 'Guardar contraseña'}
       </button>
+    </Card>
+  );
+}
+
+/** Pantalla del enlace "confirma tu correo": lo confirma nada más abrirla. */
+export function VerifyEmail({ token }: { token: string }) {
+  const [state, setState] = useState<'busy' | 'ok' | 'error'>('busy');
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    api.auth.verify(token).then(
+      () => setState('ok'),
+      () => setState('error'),
+    );
+  }, [token]);
+
+  if (state === 'busy') return null;
+  return (
+    <Card
+      title={state === 'ok' ? 'Correo confirmado' : 'Enlace no válido'}
+      onSubmit={(e) => (e.preventDefault(), leaveLink(state === 'ok' ? 'Correo confirmado. Ya puedes entrar.' : undefined))}
+    >
+      <p className="mt-3 text-[13.5px] leading-relaxed text-ink/70">
+        {state === 'ok'
+          ? 'Gracias. Tu cuenta ya está lista.'
+          : 'Este enlace ha caducado o ya se ha usado. Al intentar entrar podrás pedir otro.'}
+      </p>
+      <button className={`btn mt-5 h-9 w-full justify-center ${state === 'ok' ? 'btn-primary' : ''}`}>Ir a la entrada</button>
     </Card>
   );
 }

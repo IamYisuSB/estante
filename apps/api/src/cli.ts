@@ -60,7 +60,7 @@ async function main() {
   if (password.length < 8) fail('La contraseña debe tener al menos 8 caracteres');
 
   await runMigrations();
-  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  const [existing] = await db.select({ id: users.id, emailVerifiedAt: users.emailVerifiedAt }).from(users).where(eq(users.email, email));
   const passwordHash = await hashPassword(password);
 
   if (command === 'reset-password') {
@@ -69,11 +69,11 @@ async function main() {
     await destroyUserSessions(existing.id);
     console.log(`Contraseña cambiada para ${email}.`);
   } else if (existing) {
-    await db.update(users).set({ passwordHash, role: 'admin' }).where(eq(users.id, existing.id));
+    await db.update(users).set({ passwordHash, role: 'admin', emailVerifiedAt: existing.emailVerifiedAt ?? new Date() }).where(eq(users.id, existing.id));
     await destroyUserSessions(existing.id);
     console.log(`${email} ya existía: ahora es administrador y tiene la contraseña nueva.`);
   } else {
-    await db.insert(users).values({ email, name: flag('name')?.trim() || email.split('@')[0]!, passwordHash, role: 'admin' });
+    await db.insert(users).values({ email, name: flag('name')?.trim() || email.split('@')[0]!, passwordHash, role: 'admin', emailVerifiedAt: new Date() });
     console.log(`Cuenta de administrador creada: ${email}`);
   }
 }

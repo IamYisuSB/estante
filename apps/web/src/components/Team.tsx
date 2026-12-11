@@ -5,6 +5,8 @@ import {
   CopyIcon,
   DotsThreeIcon,
   EnvelopeSimpleIcon,
+  PaperPlaneTiltIcon,
+  SealCheckIcon,
   KeyIcon,
   ShieldCheckIcon,
   ShieldSlashIcon,
@@ -28,7 +30,7 @@ export function generatePassword(length = 14) {
 
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Administrador', member: 'Miembro' };
 
-type Credentials = { email: string; password: string; isNew: boolean };
+type Credentials = { email: string; password: string; isNew: boolean; verificationSent?: boolean };
 type Dialog = { kind: 'email' | 'delete' | 'twofactor'; member: TeamMember } | null;
 
 /** Ajustes → Equipo (solo administradores). */
@@ -71,6 +73,14 @@ export function TeamSection({ me, mailEnabled }: { me: User; mailEnabled: boolea
                 {u.twoFactor && (
                   <span title="Tiene el doble factor activado" className="text-ok">
                     <ShieldCheckIcon size={14} weight="fill" />
+                  </span>
+                )}
+                {!u.emailVerified && (
+                  <span
+                    title="Todavía no ha abierto el enlace para confirmar su correo"
+                    className="rounded-[2px] border border-ink/20 px-1.5 py-px text-[11px] text-ink/60"
+                  >
+                    Correo sin confirmar
                   </span>
                 )}
               </div>
@@ -122,6 +132,34 @@ export function TeamSection({ me, mailEnabled }: { me: User; mailEnabled: boolea
                     >
                       <KeyIcon size={14} /> Restablecer contraseña
                     </Menu.Item>
+                  )}
+                  {!u.emailVerified && (
+                    <>
+                      {mailEnabled && (
+                        <Menu.Item
+                          className="menu-item"
+                          onSelect={() =>
+                            api.admin.sendVerification(u.id).then(
+                              () => toast.ok(`Enlace enviado a ${u.email}`),
+                              (err) => toast.error(err),
+                            )
+                          }
+                        >
+                          <PaperPlaneTiltIcon size={14} /> Reenviar confirmación
+                        </Menu.Item>
+                      )}
+                      <Menu.Item
+                        className="menu-item"
+                        onSelect={() =>
+                          api.admin.markVerified(u.id).then(
+                            () => (refresh(), toast.ok(`Correo de ${u.name} confirmado`)),
+                            (err) => toast.error(err),
+                          )
+                        }
+                      >
+                        <SealCheckIcon size={14} /> Dar el correo por confirmado
+                      </Menu.Item>
+                    </>
                   )}
                   {u.twoFactor && u.id !== me.id && (
                     <Menu.Item className="menu-item" onSelect={() => setDialog({ kind: 'twofactor', member: u })}>
@@ -250,7 +288,7 @@ function AddMember({
     e.preventDefault();
     setBusy(true);
     try {
-      const { user } = await api.admin.createUser({
+      const { user, verificationSent } = await api.admin.createUser({
         name: name.trim(),
         email: email.trim(),
         role,
@@ -259,7 +297,7 @@ function AddMember({
       if (invite) {
         toast.ok(`Invitación enviada a ${user.email}`);
         onCreated(null);
-      } else onCreated({ email: user.email, password, isNew: true });
+      } else onCreated({ email: user.email, password, isNew: true, verificationSent });
     } catch (err) {
       toast.error(err);
     } finally {
@@ -343,7 +381,10 @@ function CredentialsBox({ creds, onClose }: { creds: Credentials; onClose: () =>
         {creds.isNew ? 'Cuenta creada.' : 'Contraseña restablecida.'} Pásale estos datos (no se volverán a mostrar):
       </p>
       <pre className="rounded bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap">{text}</pre>
-      <p className="mt-2 text-xs text-ink/55">Podrá cambiar la contraseña desde Ajustes → Seguridad.</p>
+      <p className="mt-2 text-xs text-ink/55">
+        {creds.verificationSent && 'Antes de entrar tendrá que confirmar su correo con el enlace que le hemos mandado. '}
+        Podrá cambiar la contraseña desde Ajustes → Seguridad.
+      </p>
       <div className="mt-2.5 flex gap-2">
         <button
           className="btn"

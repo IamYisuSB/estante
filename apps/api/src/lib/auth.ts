@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { and, eq, gt, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
@@ -108,11 +108,18 @@ export async function destroyUserSessions(userId: string, exceptSessionId?: stri
 
 // ── Enlaces para elegir contraseña (olvido / invitación) ──────────────────
 
-export async function createPasswordToken(userId: string, kind: 'reset' | 'invite') {
+export type TokenKind = 'reset' | 'invite' | 'verify';
+const TOKEN_HOURS: Record<TokenKind, number> = { reset: 1, invite: 7 * 24, verify: 7 * 24 };
+/** Los de contraseña se sustituyen entre sí; el de verificar el correo va aparte. */
+const tokenGroup = (kind: TokenKind): TokenKind[] => (kind === 'verify' ? ['verify'] : ['reset', 'invite']);
+
+export async function createPasswordToken(userId: string, kind: TokenKind) {
   const token = randomBytes(32).toString('base64url');
-  const hours = kind === 'invite' ? 7 * 24 : 1;
-  // Solo vale el último enlace de cada usuario.
-  await db.delete(passwordTokens).where(eq(passwordTokens.userId, userId));
+  const hours = TOKEN_HOURS[kind];
+  // Solo vale el último enlace de cada tipo.
+  await db
+    .delete(passwordTokens)
+    .where(and(eq(passwordTokens.userId, userId), inArray(passwordTokens.kind, tokenGroup(kind))));
   await db.insert(passwordTokens).values({
     id: hashToken(token),
     userId,
@@ -123,18 +130,26 @@ export async function createPasswordToken(userId: string, kind: 'reset' | 'invit
 }
 
 /** Datos del enlace si sigue valiendo (no lo gasta). */
-export async function findPasswordToken(token: string) {
+export async function findPasswordToken(token: string, kinds: TokenKind[] = ['reset', 'invite']) {
   const [row] = await db
     .select({ userId: passwordTokens.userId, kind: passwordTokens.kind, email: users.email, name: users.name })
     .from(passwordTokens)
     .innerJoin(users, eq(users.id, passwordTokens.userId))
-    .where(and(eq(passwordTokens.id, hashToken(token)), gt(passwordTokens.expiresAt, new Date())))
+    .where(
+      and(
+        eq(passwordTokens.id, hashToken(token)),
+        gt(passwordTokens.expiresAt, new Date()),
+        inArray(passwordTokens.kind, kinds),
+      ),
+    )
     .limit(1);
   return row ?? null;
 }
 
-export async function deletePasswordTokens(userId: string) {
-  await db.delete(passwordTokens).where(eq(passwordTokens.userId, userId));
+export async function deletePasswordTokens(userId: string, kinds?: TokenKind[]) {
+  await db
+    .delete(passwordTokens)
+    .where(kinds ? and(eq(passwordTokens.userId, userId), inArray(passwordTokens.kind, kinds)) : eq(passwordTokens.userId, userId));
 }
 
 // ── Límite de intentos de login (en memoria, suficiente para una instancia) ──
@@ -154,12 +169,19 @@ export function checkLoginLimit(ip: string) {
   }
 }
 
+/** Anota un fallo. Devuelve true justo cuando esa IP queda bloqueada. */
 export function registerFailedLogin(ip: string) {
   const now = Date.now();
   const entry = attempts.get(ip);
-  if (!entry || entry.resetAt < now) attempts.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-  else entry.count++;
+  if (!entry || entry.resetAt < now) {
+    attempts.set(ip, { count: 1, resetAt: now + WINDOW_MS });
+    return false;
+  }
+  entry.count++;
+  return entry.count === MAX_ATTEMPTS;
 }
+
+export const LOGIN_BLOCK_MINUTES = WINDOW_MS / 60_000;
 
 export function clearLoginAttempts(ip: string) {
   attempts.delete(ip);

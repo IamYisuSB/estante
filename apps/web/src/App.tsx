@@ -1,5 +1,5 @@
 import { Library } from './components/Library';
-import { Login, ResetPassword, resetTokenInUrl } from './components/Login';
+import { Login, ResetPassword, resetTokenInUrl, VerifyEmail, verifyTokenInUrl } from './components/Login';
 import { useMe } from './lib/queries';
 
 export function App() {
@@ -7,6 +7,9 @@ export function App() {
   // Enlace de un correo para elegir contraseña (olvido o invitación).
   const resetToken = resetTokenInUrl();
   if (resetToken) return <ResetPassword token={resetToken} />;
+  // Enlace de un correo para confirmar la dirección.
+  const verifyToken = verifyTokenInUrl();
+  if (verifyToken) return <VerifyEmail token={verifyToken} />;
   if (me.isPending) return null;
   if (me.isError)
     return (

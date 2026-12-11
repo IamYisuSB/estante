@@ -19,7 +19,7 @@ export type ViewState = {
   section?: SettingsSection;
 };
 
-export type SettingsSection = 'profile' | 'security' | 'appearance' | 'general' | 'email' | 'team';
+export type SettingsSection = 'profile' | 'security' | 'notifications' | 'appearance' | 'general' | 'email' | 'team';
 
 const KEYS = ['folder', 'tag', 'q', 'sort', 'view', 'b', 'page', 'section'] as const;
 const EVENT = 'estante:urlchange';

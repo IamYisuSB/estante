@@ -3,7 +3,11 @@
 export type Role = 'admin' | 'member';
 export type User = { id: string; email: string; name: string; role: Role; twoFactor: boolean };
 /** Usuario visto desde la gestión del equipo (solo administradores). */
-export type TeamMember = User & { createdAt: string; bookmarks: number };
+export type TeamMember = User & { createdAt: string; bookmarks: number; emailVerified: boolean };
+
+/** Avisos por correo. Los `admin…` solo existen para administradores. */
+export type NotificationKey = 'newLogin' | 'security' | 'adminLogin' | 'adminNewMember' | 'adminLoginBlocked';
+export type NotificationPrefs = Partial<Record<NotificationKey, boolean>>;
 
 export type AuthStatus = { registrationOpen: boolean; instanceName: string; mailEnabled: boolean };
 
@@ -23,6 +27,8 @@ export type AppSettings = {
   instanceName: string;
   publicUrl: string;
   registrationOpen: boolean;
+  /** Las cuentas nuevas tienen que confirmar su correo antes de entrar. */
+  requireEmailVerification: boolean;
   smtp: (SmtpSettings & { hasPassword: boolean }) | null;
 };
 
@@ -162,18 +168,31 @@ export function createApi(opts: ApiOptions = {}) {
     auth: {
       status: () => request<AuthStatus>('GET', '/auth/status'),
       me: () => request<{ user: User }>('GET', '/auth/me'),
-      /** Con doble factor activo y sin `code`, falla con ApiError 401 y `data.twoFactor = true`. */
+      /**
+       * Con doble factor activo y sin `code`, falla con ApiError 401 y `data.twoFactor = true`.
+       * Si falta confirmar el correo, falla con 403 y `data.emailUnverified = true`.
+       */
       login: (email: string, password: string, code?: string) =>
         request<{ user: User; token: string }>('POST', '/auth/login', { email, password, code: code || undefined }),
       register: (email: string, name: string, password: string) =>
-        request<{ user: User; token: string }>('POST', '/auth/register', { email, name, password }),
+        request<{ user: User; token: string } | { verificationRequired: true; email: string }>('POST', '/auth/register', {
+          email,
+          name,
+          password,
+        }),
       logout: () => request<void>('POST', '/auth/logout'),
       updateMe: (data: { name?: string; email?: string; currentPassword?: string; newPassword?: string }) =>
-        request<{ user: User }>('PATCH', '/auth/me', data),
+        request<{ user: User; verificationSent?: boolean }>('PATCH', '/auth/me', data),
       forgot: (email: string) => request<void>('POST', '/auth/forgot', { email }),
       checkReset: (token: string) =>
         request<{ email: string; name: string; kind: 'reset' | 'invite' }>('GET', `/auth/reset/${encodeURIComponent(token)}`),
       reset: (token: string, password: string) => request<{ email: string }>('POST', '/auth/reset', { token, password }),
+      verify: (token: string) => request<{ email: string }>('POST', '/auth/verify', { token }),
+      resendVerification: (email: string, password: string) =>
+        request<void>('POST', '/auth/verify/resend', { email, password }),
+      notifications: () => request<{ prefs: NotificationPrefs; mailEnabled: boolean }>('GET', '/auth/notifications'),
+      updateNotifications: (prefs: NotificationPrefs) =>
+        request<{ prefs: NotificationPrefs }>('PATCH', '/auth/notifications', prefs),
       twoFactor: {
         status: () => request<{ enabled: boolean; recoveryCodesLeft: number }>('GET', '/auth/2fa'),
         setup: (password: string) => request<{ secret: string; uri: string; qr: string }>('POST', '/auth/2fa/setup', { password }),
@@ -187,10 +206,12 @@ export function createApi(opts: ApiOptions = {}) {
       users: () => request<{ users: TeamMember[] }>('GET', '/admin/users'),
       /** Con `invite: true` no hace falta contraseña: le llega un correo para elegirla. */
       createUser: (data: { email: string; name: string; password?: string; role: Role; invite?: boolean }) =>
-        request<{ user: TeamMember; invited: boolean }>('POST', '/admin/users', data),
+        request<{ user: TeamMember; invited: boolean; verificationSent: boolean }>('POST', '/admin/users', data),
       updateUser: (id: string, data: { name?: string; email?: string; role?: Role; password?: string }) =>
         request<{ user: TeamMember }>('PATCH', `/admin/users/${id}`, data),
       resetTwoFactor: (id: string) => request<void>('DELETE', `/admin/users/${id}/2fa`),
+      markVerified: (id: string) => request<{ user: TeamMember }>('POST', `/admin/users/${id}/verify`),
+      sendVerification: (id: string) => request<void>('POST', `/admin/users/${id}/verification-email`),
       removeUser: (id: string) => request<void>('DELETE', `/admin/users/${id}`),
       settings: () => request<{ settings: AppSettings }>('GET', '/admin/settings'),
       updateSettings: (data: Partial<Omit<AppSettings, 'smtp'>> & { smtp?: SmtpSettings | null }) =>

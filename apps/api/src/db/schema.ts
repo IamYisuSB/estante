@@ -38,6 +38,10 @@ export const users = pgTable('users', {
   totpLastStep: integer(),
   /** Códigos de recuperación (SHA-256); cada uno sirve una vez. */
   recoveryCodes: text().array(),
+  /** null = correo sin verificar (solo cuenta si la instancia exige verificarlo). */
+  emailVerifiedAt: timestamp({ withTimezone: true }),
+  /** Qué avisos por correo quiere recibir (lo que falte toma el valor por defecto). */
+  notifications: jsonb().$type<Record<string, boolean>>(),
   createdAt: createdAt(),
 });
 
@@ -48,7 +52,7 @@ export const settings = pgTable('settings', {
   updatedAt: updatedAt(),
 });
 
-/** Enlaces de un solo uso para elegir contraseña (olvido o invitación). El id es el SHA-256 del token. */
+/** Enlaces de un solo uso: elegir contraseña (olvido o invitación) o verificar el correo. El id es el SHA-256 del token. */
 export const passwordTokens = pgTable(
   'password_tokens',
   {
@@ -56,7 +60,7 @@ export const passwordTokens = pgTable(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    kind: text({ enum: ['reset', 'invite'] }).notNull(),
+    kind: text({ enum: ['reset', 'invite', 'verify'] }).notNull(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: createdAt(),
   },

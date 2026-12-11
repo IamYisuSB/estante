@@ -7,6 +7,7 @@ import { db } from '../db/index.js';
 import { bookmarks, users } from '../db/schema.js';
 import {
   createPasswordToken,
+  deletePasswordTokens,
   destroyUserSessions,
   hashPassword,
   requireAdmin,
@@ -14,6 +15,7 @@ import {
   type AppEnv,
 } from '../lib/auth.js';
 import { buttonMail, mailEnabled, sendMail } from '../lib/mail.js';
+import { notifyNewMember, notifySecurity, sendVerificationMail, verificationRequired } from '../lib/notify.js';
 import { baseUrl, getSettings, publicSettings, updateSettings, type SmtpSettings } from '../lib/settings.js';
 import { validate } from '../lib/validate.js';
 
@@ -27,6 +29,7 @@ const publicUser = {
   name: users.name,
   role: users.role,
   twoFactor: sql<boolean>`${users.totpEnabledAt} is not null`,
+  emailVerified: sql<boolean>`${users.emailVerifiedAt} is not null`,
   createdAt: users.createdAt,
 };
 
@@ -37,6 +40,12 @@ async function isLastAdmin(userId: string) {
     .from(users)
     .where(and(eq(users.role, 'admin'), ne(users.id, userId)));
   return value === 0;
+}
+
+async function loadUser(id: string) {
+  const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  if (!user) throw new HTTPException(404, { message: 'Usuario no encontrado' });
+  return user;
 }
 
 async function assertEmailFree(address: string, exceptId?: string) {
@@ -105,10 +114,20 @@ export const adminRoutes = new Hono<AppEnv>()
       }
       // Invitación: contraseña aleatoria que nadie conoce hasta que use el enlace.
       const pw = body.password ?? randomBytes(24).toString('base64url');
+      // Con contraseña y verificación obligatoria, un miembro tiene que confirmar su correo.
+      // Con invitación se confirma al usar el enlace.
+      const verify = !body.invite && body.role === 'member' && (await verificationRequired());
       const [user] = await db
         .insert(users)
-        .values({ email: body.email, name: body.name, role: body.role, passwordHash: await hashPassword(pw) })
+        .values({
+          email: body.email,
+          name: body.name,
+          role: body.role,
+          passwordHash: await hashPassword(pw),
+          emailVerifiedAt: body.invite || verify ? null : new Date(),
+        })
         .returning(publicUser);
+      const admin = c.get('user');
 
       if (body.invite) {
         const s = await getSettings();
@@ -131,7 +150,15 @@ export const adminRoutes = new Hono<AppEnv>()
           throw new HTTPException(502, { message: `No se pudo enviar la invitación: ${err instanceof Error ? err.message : err}` });
         }
       }
-      return c.json({ user: { ...user!, bookmarks: 0 }, invited: body.invite }, 201);
+      let verificationSent = false;
+      if (verify) {
+        verificationSent = await sendVerificationMail(user!, c.req.url).then(
+          () => true,
+          (err) => (console.error('No se pudo enviar la verificación', err), false),
+        );
+      }
+      notifyNewMember(user!, body.invite ? `Invitación de ${admin.name}` : `La ha añadido ${admin.name}`, admin.id);
+      return c.json({ user: { ...user!, bookmarks: 0 }, invited: body.invite, verificationSent }, 201);
     },
   )
 
@@ -154,17 +181,33 @@ export const adminRoutes = new Hono<AppEnv>()
         throw new HTTPException(400, { message: 'Tiene que quedar al menos un administrador' });
       }
       if (body.email) await assertEmailFree(body.email, id);
+      const before = await loadUser(id);
+      const admin = c.get('user');
       const patch: Partial<typeof users.$inferInsert> = {};
       if (body.name) patch.name = body.name;
-      if (body.email) patch.email = body.email;
+      // El correo que pone un administrador se da por bueno.
+      if (body.email && body.email !== before.email) {
+        patch.email = body.email;
+        patch.emailVerifiedAt = new Date();
+      }
       if (body.role) patch.role = body.role;
       if (body.password) patch.passwordHash = await hashPassword(body.password);
       if (!Object.keys(patch).length) throw new HTTPException(400, { message: 'Nada que cambiar' });
 
       const [user] = await db.update(users).set(patch).where(eq(users.id, id)).returning(publicUser);
       if (!user) throw new HTTPException(404, { message: 'Usuario no encontrado' });
+      const self = id === admin.id;
       // Contraseña restablecida: cerrar sus sesiones abiertas.
-      if (body.password) await destroyUserSessions(id, id === c.get('user').id ? c.get('sessionId') : undefined);
+      if (body.password) {
+        await destroyUserSessions(id, self ? c.get('sessionId') : undefined);
+        if (!self) notifySecurity(before, 'Un administrador ha cambiado la contraseña de tu cuenta', { by: admin.name });
+      }
+      if (patch.email && !self) {
+        notifySecurity(before, `Un administrador ha cambiado el correo de tu cuenta a ${patch.email}`, {
+          to: before.email,
+          by: admin.name,
+        });
+      }
       return c.json({ user });
     },
   )
@@ -179,6 +222,37 @@ export const adminRoutes = new Hono<AppEnv>()
       .returning({ id: users.id });
     if (!res.length) throw new HTTPException(404, { message: 'Usuario no encontrado' });
     await destroyUserSessions(id, id === c.get('user').id ? c.get('sessionId') : undefined);
+    if (id !== c.get('user').id) {
+      notifySecurity(await loadUser(id), 'Un administrador ha quitado la verificación en dos pasos de tu cuenta', {
+        by: c.get('user').name,
+      });
+    }
+    return c.body(null, 204);
+  })
+
+  /** Da el correo por confirmado sin que la persona abra el enlace. */
+  .post('/users/:id/verify', idParam, async (c) => {
+    const { id } = c.req.valid('param');
+    const [user] = await db
+      .update(users)
+      .set({ emailVerifiedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning(publicUser);
+    if (!user) throw new HTTPException(404, { message: 'Usuario no encontrado' });
+    await deletePasswordTokens(id, ['verify']);
+    return c.json({ user });
+  })
+
+  /** Vuelve a mandar el enlace para confirmar el correo. */
+  .post('/users/:id/verification-email', idParam, async (c) => {
+    const user = await loadUser(c.req.valid('param').id);
+    if (user.emailVerifiedAt) throw new HTTPException(400, { message: 'Ese correo ya está confirmado' });
+    if (!(await mailEnabled())) throw new HTTPException(400, { message: 'Configura antes el correo en Ajustes → Correo' });
+    try {
+      await sendVerificationMail(user, c.req.url);
+    } catch (err) {
+      throw new HTTPException(502, { message: `No se pudo enviar: ${err instanceof Error ? err.message : err}` });
+    }
     return c.body(null, 204);
   })
 
@@ -206,6 +280,7 @@ export const adminRoutes = new Hono<AppEnv>()
           .transform((v) => v.replace(/\/+$/, ''))
           .optional(),
         registrationOpen: z.boolean().optional(),
+        requireEmailVerification: z.boolean().optional(),
         /** null = quitar la configuración de correo */
         smtp: smtpSchema.nullable().optional(),
       }),

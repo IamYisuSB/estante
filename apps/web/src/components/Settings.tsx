@@ -1,6 +1,7 @@
-import type { AppSettings, SmtpSettings, User } from '@estante/shared';
+import type { AppSettings, NotificationKey, NotificationPrefs, SmtpSettings, User } from '@estante/shared';
 import { getThemeMode, setThemeMode, subscribeTheme, type ThemeMode } from '@estante/shared/theme-mode';
 import {
+  BellIcon,
   CheckIcon,
   CopyIcon,
   DesktopIcon,
@@ -25,6 +26,7 @@ type NavItem = { id: SettingsSection; label: string; icon: ReactNode; admin?: bo
 const NAV: NavItem[] = [
   { id: 'profile', label: 'Perfil', icon: <UserCircleIcon size={15} /> },
   { id: 'security', label: 'Seguridad', icon: <ShieldCheckIcon size={15} /> },
+  { id: 'notifications', label: 'Notificaciones', icon: <BellIcon size={15} /> },
   { id: 'appearance', label: 'Apariencia', icon: <PaintBrushIcon size={15} /> },
   { id: 'general', label: 'General', icon: <GearSixIcon size={15} />, admin: true },
   { id: 'email', label: 'Correo', icon: <EnvelopeSimpleIcon size={15} />, admin: true },
@@ -76,8 +78,9 @@ export function Settings({
           <div className="mt-6">
             {current === 'profile' && <ProfileSection user={user} />}
             {current === 'security' && <SecuritySection user={user} />}
+            {current === 'notifications' && <NotificationsSection user={user} onSection={onSection} />}
             {current === 'appearance' && <AppearanceSection />}
-            {current === 'general' && <GeneralSection />}
+            {current === 'general' && <GeneralSection mailEnabled={!!status.data?.mailEnabled} onSection={onSection} />}
             {current === 'email' && <EmailSection user={user} />}
             {current === 'team' && <TeamSection me={user} mailEnabled={!!status.data?.mailEnabled} />}
           </div>
@@ -126,14 +129,18 @@ function ProfileSection({ user }: { user: User }) {
     e.preventDefault();
     setBusy(true);
     try {
-      const { user: updated } = await api.auth.updateMe({
+      const { user: updated, verificationSent } = await api.auth.updateMe({
         name: name.trim(),
         email: emailChanged ? email.trim() : undefined,
         currentPassword: emailChanged ? password : undefined,
       });
       setMe(updated);
       setPassword('');
-      toast.ok('Perfil guardado');
+      toast.ok(
+        verificationSent
+          ? `Perfil guardado. Te hemos mandado un enlace a ${updated.email}: ábrelo antes de volver a entrar.`
+          : 'Perfil guardado',
+      );
     } catch (err) {
       toast.error(err);
     } finally {
@@ -478,6 +485,140 @@ function CopyText({ text, mono }: { text: string; mono?: boolean }) {
   );
 }
 
+// ── Notificaciones ─────────────────────────────────────────────────────────
+
+const NOTIFICATION_INFO: { key: NotificationKey; title: string; text: string }[] = [
+  {
+    key: 'newLogin',
+    title: 'Inicio de sesión desde un dispositivo nuevo',
+    text: 'Cuando alguien entra en tu cuenta desde un navegador o una extensión que no tenía la sesión abierta.',
+  },
+  {
+    key: 'security',
+    title: 'Cambios de seguridad',
+    text: 'Cuando cambia tu contraseña o tu correo (el aviso va a la dirección antigua) o se activa o quita la verificación en dos pasos.',
+  },
+];
+
+const ADMIN_NOTIFICATION_INFO: { key: NotificationKey; title: string; text: string }[] = [
+  {
+    key: 'adminNewMember',
+    title: 'Cuentas nuevas',
+    text: 'Cuando alguien se registra o otro administrador añade o invita a una persona.',
+  },
+  {
+    key: 'adminLogin',
+    title: 'Inicios de sesión del equipo',
+    text: 'Cada vez que otra persona entra, con su dispositivo y su IP. Puede ser mucho correo si sois varios.',
+  },
+  {
+    key: 'adminLoginBlocked',
+    title: 'Demasiados intentos fallidos',
+    text: 'Cuando una dirección IP queda bloqueada 15 minutos por fallar la contraseña o el código muchas veces.',
+  },
+];
+
+function NotificationsSection({ user, onSection }: { user: User; onSection: (s: SettingsSection) => void }) {
+  const q = useQuery({ queryKey: ['notifications'], queryFn: api.auth.notifications });
+  const [saving, setSaving] = useState<NotificationKey | null>(null);
+  if (!q.data) return null;
+  const { prefs, mailEnabled } = q.data;
+  const isAdmin = user.role === 'admin';
+
+  const toggle = async (key: NotificationKey, value: boolean) => {
+    setSaving(key);
+    try {
+      const res = await api.auth.updateNotifications({ [key]: value } as NotificationPrefs);
+      queryClient.setQueryData(['notifications'], { prefs: res.prefs, mailEnabled });
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  const list = (items: typeof NOTIFICATION_INFO) => (
+    <ul className="max-w-[560px] divide-y divide-ink/[.08] rounded border border-ink/10">
+      {items.map((n) => (
+        <li key={n.key}>
+          <label className={`flex items-start gap-3 px-3.5 py-3 ${mailEnabled ? 'cursor-pointer' : 'opacity-55'}`}>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium">{n.title}</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-ink/55">{n.text}</span>
+            </span>
+            <Switch
+              checked={!!prefs[n.key]}
+              disabled={!mailEnabled || saving === n.key}
+              onChange={(v) => toggle(n.key, v)}
+              label={n.title}
+            />
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <>
+      {!mailEnabled && (
+        <div className="mb-6 max-w-[560px] rounded border border-ink/15 bg-sunk px-3.5 py-3 text-[13px] leading-relaxed text-ink/70">
+          Los avisos llegan por correo y este servidor aún no lo tiene configurado.{' '}
+          {isAdmin ? (
+            <button type="button" className="font-medium text-ink underline decoration-accent decoration-2 underline-offset-2" onClick={() => onSection('email')}>
+              Configurar el correo
+            </button>
+          ) : (
+            'Pídeselo a un administrador.'
+          )}
+        </div>
+      )}
+      <Block title="Tu cuenta" text={<>Te llegan a {user.email}.</>}>
+        {list(NOTIFICATION_INFO)}
+      </Block>
+      {isAdmin && (
+        <Block title="Administración" text="Avisos sobre la instancia. Cada administrador elige los suyos.">
+          {list(ADMIN_NOTIFICATION_INFO)}
+        </Block>
+      )}
+    </>
+  );
+}
+
+/** Interruptor accesible (un checkbox con aspecto de interruptor). */
+function Switch({
+  checked,
+  disabled,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <span className="relative mt-0.5 inline-flex shrink-0">
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        className="peer absolute inset-0 z-10 cursor-pointer opacity-0 disabled:cursor-default"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span
+        aria-hidden
+        className="h-5 w-9 rounded-full border border-ink/25 bg-ink/[.08] transition-colors peer-checked:border-ink peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink"
+      />
+      <span
+        aria-hidden
+        className="absolute top-[3px] left-[3px] size-3.5 rounded-full bg-surface shadow-[0_0_0_1px_rgba(10,10,10,.25)] transition-transform peer-checked:translate-x-4 peer-checked:bg-ink"
+      />
+    </span>
+  );
+}
+
 // ── Apariencia ─────────────────────────────────────────────────────────────
 
 function AppearanceSection() {
@@ -523,23 +664,35 @@ async function saveSettings(patch: Parameters<typeof api.admin.updateSettings>[0
   return settings;
 }
 
-function GeneralSection() {
+function GeneralSection(props: { mailEnabled: boolean; onSection: (s: SettingsSection) => void }) {
   const settings = useAdminSettings();
   if (!settings.data) return null;
-  return <GeneralForm initial={settings.data} />;
+  return <GeneralForm initial={settings.data} {...props} />;
 }
 
-function GeneralForm({ initial }: { initial: AppSettings }) {
+function GeneralForm({
+  initial,
+  mailEnabled,
+  onSection,
+}: {
+  initial: AppSettings;
+  mailEnabled: boolean;
+  onSection: (s: SettingsSection) => void;
+}) {
   const [name, setName] = useState(initial.instanceName);
   const [url, setUrl] = useState(initial.publicUrl);
   const [open, setOpen] = useState(initial.registrationOpen);
+  const [verify, setVerify] = useState(initial.requireEmailVerification);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await saveSettings({ instanceName: name.trim(), publicUrl: url.trim(), registrationOpen: open }, 'Ajustes guardados');
+      await saveSettings(
+        { instanceName: name.trim(), publicUrl: url.trim(), registrationOpen: open, requireEmailVerification: verify },
+        'Ajustes guardados',
+      );
     } catch (err) {
       toast.error(err);
     } finally {
@@ -576,6 +729,35 @@ function GeneralForm({ initial }: { initial: AppSettings }) {
             <span className="block text-xs leading-relaxed text-ink/50">
               Si está desactivado, solo los administradores añaden gente desde Equipo. Lo más seguro si Estante está en
               internet.
+            </span>
+          </span>
+        </label>
+        <label className={`mt-4 flex max-w-[520px] items-start gap-2.5 text-[13.5px] ${mailEnabled ? '' : 'opacity-60'}`}>
+          <input
+            type="checkbox"
+            className="mt-1 accent-ink"
+            checked={verify}
+            disabled={!mailEnabled}
+            onChange={(e) => setVerify(e.target.checked)}
+          />
+          <span>
+            Las cuentas nuevas tienen que confirmar su correo
+            <span className="block text-xs leading-relaxed text-ink/50">
+              {mailEnabled ? (
+                <>
+                  Hasta que no abran el enlace que les llega no pueden entrar. Vale para quien se registra y para quien
+                  añadís con contraseña (las invitaciones ya se confirman al elegir la contraseña). Si un miembro cambia su
+                  correo, también tendrá que confirmarlo. Los administradores nunca se quedan fuera.
+                </>
+              ) : (
+                <>
+                  Necesita el correo.{' '}
+                  <button type="button" className="underline underline-offset-2" onClick={() => onSection('email')}>
+                    Configúralo en Correo
+                  </button>
+                  .
+                </>
+              )}
             </span>
           </span>
         </label>

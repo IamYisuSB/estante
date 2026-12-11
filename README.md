@@ -51,9 +51,13 @@ Todo está en el menú de tu cuenta → **Ajustes**:
 
 - **Perfil** y **Seguridad**: nombre, email, contraseña y **verificación en dos pasos** (TOTP: Google
   Authenticator, Aegis, 1Password, Bitwarden…) con 10 códigos de recuperación. La pide también la extensión.
+- **Notificaciones**: avisos por correo que cada cual enciende o apaga: inicio de sesión desde un dispositivo
+  nuevo y cambios de seguridad (contraseña, correo, doble factor). Los administradores tienen además: cuentas
+  nuevas, inicios de sesión del equipo y bloqueos por demasiados intentos fallidos.
 - **Apariencia**: claro, oscuro o como el sistema.
 - *(admin)* **General**: nombre de la instancia, dirección pública (para los enlaces de los correos) y si el
-  registro está abierto. `ALLOW_REGISTRATION` solo da el valor inicial; después manda lo que pongas aquí.
+  registro está abierto. `ALLOW_REGISTRATION` solo da el valor inicial; después manda lo que pongas aquí. También
+  si las cuentas nuevas tienen que **confirmar su correo** antes de entrar (los administradores nunca se quedan fuera).
 - *(admin)* **Correo**: servidor SMTP, con botón para mandar un correo de prueba. Activa «¿Olvidaste tu
   contraseña?» y las invitaciones por correo.
 - *(admin)* **Equipo**: añadir gente (con contraseña o invitándola por correo), cambiar su email o su rol,
@@ -150,11 +154,15 @@ Los errores siempre son `{ "error": "mensaje" }`.
 | POST | `/api/auth/2fa/recovery-codes` | `{ password }` → códigos nuevos |
 | POST | `/api/auth/forgot` | `{ email }` → manda un enlace (requiere correo configurado) |
 | GET/POST | `/api/auth/reset/:token`, `/api/auth/reset` | Comprobar el enlace / `{ token, password }` |
+| POST | `/api/auth/verify` | `{ token }` confirma el correo. Sin confirmar, el login responde 403 `{ emailUnverified: true }` |
+| POST | `/api/auth/verify/resend` | `{ email, password }` vuelve a mandar el enlace |
+| GET/PATCH | `/api/auth/notifications` | Avisos por correo: `{ newLogin, security, adminLogin?, adminNewMember?, adminLoginBlocked? }` |
 | GET | `/api/admin/users` | *(admin)* Cuentas con su número de marcadores |
 | POST | `/api/admin/users` | *(admin)* `{ email, name, role, password }` o `{ email, name, role, invite: true }` |
 | PATCH | `/api/admin/users/:id` | *(admin)* `{ name?, email?, role?, password? }`. Siempre queda al menos un admin |
 | DELETE | `/api/admin/users/:id/2fa` | *(admin)* Quita el doble factor de esa cuenta |
-| GET/PATCH | `/api/admin/settings` | *(admin)* `{ instanceName, publicUrl, registrationOpen, smtp }` |
+| POST | `/api/admin/users/:id/verify`, `/api/admin/users/:id/verification-email` | *(admin)* Dar el correo por confirmado / reenviar el enlace |
+| GET/PATCH | `/api/admin/settings` | *(admin)* `{ instanceName, publicUrl, registrationOpen, requireEmailVerification, smtp }` |
 | POST | `/api/admin/settings/test-email` | *(admin)* `{ to?, smtp? }` manda un correo de prueba |
 | DELETE | `/api/admin/users/:id` | *(admin)* Borra la cuenta y toda su biblioteca (no la tuya) |
 | GET | `/api/folders` | Carpetas (lista plana con `parentId` y `count`) + `totals { all, unfiled, archived }` |

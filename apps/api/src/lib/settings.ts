@@ -19,6 +19,8 @@ export type AppSettings = {
   /** URL pública (https://estante.tudominio.com). Se usa en los enlaces de los correos. */
   publicUrl: string;
   registrationOpen: boolean;
+  /** Las cuentas nuevas tienen que confirmar su correo antes de entrar (solo si hay correo configurado). */
+  requireEmailVerification: boolean;
   smtp: SmtpSettings | null;
 };
 
@@ -26,6 +28,7 @@ const defaults = (): AppSettings => ({
   instanceName: 'Estante',
   publicUrl: '',
   registrationOpen: env.ALLOW_REGISTRATION,
+  requireEmailVerification: false,
   smtp: null,
 });
 

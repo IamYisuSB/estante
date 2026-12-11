@@ -1,10 +1,10 @@
-import { count, eq } from 'drizzle-orm';
+import { and, count, eq, gt, isNull } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import QRCode from 'qrcode';
 import { z } from 'zod';
 import { db } from '../db/index.js';
-import { users } from '../db/schema.js';
+import { sessions, users } from '../db/schema.js';
 import {
   checkLoginLimit,
   clearLoginAttempts,
@@ -16,12 +16,23 @@ import {
   destroyUserSessions,
   findPasswordToken,
   hashPassword,
+  LOGIN_BLOCK_MINUTES,
   registerFailedLogin,
   requireAuth,
   verifyPassword,
   type AppEnv,
 } from '../lib/auth.js';
 import { buttonMail, mailEnabled, sendMail } from '../lib/mail.js';
+import {
+  NOTIFICATION_KEYS,
+  notificationPrefs,
+  notifyLogin,
+  notifyLoginBlocked,
+  notifyNewMember,
+  notifySecurity,
+  sendVerificationMail,
+  verificationRequired,
+} from '../lib/notify.js';
 import { baseUrl, getSettings } from '../lib/settings.js';
 import {
   generateRecoveryCodes,
@@ -49,6 +60,14 @@ const toAuthUser = (u: Pick<UserRow, 'id' | 'email' | 'name' | 'role' | 'totpEna
   role: u.role,
   twoFactor: !!u.totpEnabledAt,
 });
+
+/** Fallo de entrada; si con este la IP queda bloqueada, avisa a los administradores. */
+function failedLogin(ip: string, email?: string) {
+  if (registerFailedLogin(ip)) notifyLoginBlocked(ip, email, LOGIN_BLOCK_MINUTES);
+}
+
+/** Los administradores nunca se quedan fuera por no haber verificado el correo. */
+const mustVerify = (u: Pick<UserRow, 'role' | 'emailVerifiedAt'>) => u.role !== 'admin' && !u.emailVerifiedAt;
 
 async function loadUser(id: string) {
   const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
@@ -108,15 +127,32 @@ export const authRoutes = new Hono<AppEnv>()
       const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, body.email));
       if (existing) throw new HTTPException(409, { message: 'Ese email ya tiene cuenta' });
 
+      const first = value === 0;
+      const verify = !first && (await verificationRequired());
       const [user] = await db
         .insert(users)
         .values({
           email: body.email,
           name: body.name,
           passwordHash: await hashPassword(body.password),
-          role: value === 0 ? 'admin' : 'member',
+          role: first ? 'admin' : 'member',
+          emailVerifiedAt: verify ? null : new Date(),
         })
         .returning(publicUser);
+
+      if (verify) {
+        try {
+          await sendVerificationMail(user!, c.req.url);
+        } catch (err) {
+          await db.delete(users).where(eq(users.id, user!.id));
+          console.error('No se pudo enviar la verificación', err);
+          throw new HTTPException(502, { message: 'No se pudo enviar el correo de confirmación. Prueba más tarde.' });
+        }
+        notifyNewMember(user!, 'Se ha registrado (falta que confirme el correo)');
+        // Sin sesión: primero tiene que confirmar el correo.
+        return c.json({ verificationRequired: true, email: user!.email }, 201);
+      }
+      if (!first) notifyNewMember(user!, 'Se ha registrado');
       const token = await createSession(c, user!.id);
       return c.json({ user: { ...user!, twoFactor: false }, token }, 201);
     },
@@ -135,18 +171,38 @@ export const authRoutes = new Hono<AppEnv>()
       const { email, password, code } = c.req.valid('json');
       const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
       if (!user || !(await verifyPassword(password, user.passwordHash))) {
-        registerFailedLogin(ip);
+        failedLogin(ip, email);
         throw new HTTPException(401, { message: 'Email o contraseña incorrectos' });
+      }
+      if (mustVerify(user) && (await verificationRequired())) {
+        return c.json(
+          { error: 'Antes de entrar confirma tu correo con el enlace que te hemos enviado', emailUnverified: true },
+          403,
+        );
       }
       if (user.totpEnabledAt) {
         if (!code) return c.json({ error: 'Escribe el código de tu app de autenticación', twoFactor: true }, 401);
         if (!(await checkSecondFactor(user, code))) {
-          registerFailedLogin(ip);
+          failedLogin(ip, email);
           return c.json({ error: 'El código no es correcto', twoFactor: true }, 401);
         }
       }
       clearLoginAttempts(ip);
+      const userAgent = c.req.header('user-agent')?.slice(0, 300);
+      // ¿Ya había una sesión abierta desde este mismo navegador?
+      const [known] = await db
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(
+          and(
+            eq(sessions.userId, user.id),
+            userAgent ? eq(sessions.userAgent, userAgent) : isNull(sessions.userAgent),
+            gt(sessions.expiresAt, new Date()),
+          ),
+        )
+        .limit(1);
       const token = await createSession(c, user.id);
+      notifyLogin(user, { ip, userAgent, requestUrl: c.req.url }, !known);
       return c.json({ user: toAuthUser(user), token });
     },
   )
@@ -186,10 +242,29 @@ export const authRoutes = new Hono<AppEnv>()
       if (body.newPassword) patch.passwordHash = await hashPassword(body.newPassword);
       if (!Object.keys(patch).length) return c.json({ user: c.get('user') });
 
+      // Correo nuevo sin confirmar: lo tendrá que confirmar antes de volver a entrar.
+      const reverify = !!emailChanged && me.role !== 'admin' && (await verificationRequired());
+      if (reverify) patch.emailVerifiedAt = null;
+
       const [user] = await db.update(users).set(patch).where(eq(users.id, me.id)).returning();
+      const ip = clientIp(c);
       // Al cambiar la contraseña se cierran las demás sesiones (otros navegadores, la extensión…).
-      if (body.newPassword) await destroyUserSessions(me.id, c.get('sessionId'));
-      return c.json({ user: toAuthUser(user!) });
+      if (body.newPassword) {
+        await destroyUserSessions(me.id, c.get('sessionId'));
+        notifySecurity(user!, 'Se ha cambiado la contraseña de tu cuenta', { ip });
+      }
+      let verificationSent = false;
+      if (emailChanged) {
+        // El aviso va a la dirección antigua, por si no ha sido la persona.
+        notifySecurity(user!, `El correo de tu cuenta ha cambiado a ${user!.email}`, { to: me.email, ip });
+        if (reverify) {
+          verificationSent = await sendVerificationMail(user!, c.req.url).then(
+            () => true,
+            (err) => (console.error('No se pudo enviar la verificación', err), false),
+          );
+        }
+      }
+      return c.json({ user: toAuthUser(user!), verificationSent });
     },
   )
 
@@ -226,6 +301,7 @@ export const authRoutes = new Hono<AppEnv>()
       .where(eq(users.id, me.id));
     // Por seguridad, fuera las demás sesiones abiertas.
     await destroyUserSessions(me.id, c.get('sessionId'));
+    notifySecurity(me, 'Se ha activado la verificación en dos pasos', { ip: clientIp(c) });
     return c.json({ recoveryCodes: codes });
   })
 
@@ -242,6 +318,7 @@ export const authRoutes = new Hono<AppEnv>()
         .update(users)
         .set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: null })
         .where(eq(users.id, me.id));
+      notifySecurity(me, 'Se ha desactivado la verificación en dos pasos', { ip: clientIp(c) });
       return c.body(null, 204);
     },
   )
@@ -252,6 +329,7 @@ export const authRoutes = new Hono<AppEnv>()
     if (!me.totpEnabledAt) throw new HTTPException(400, { message: 'Activa antes el doble factor' });
     const { codes, hashes } = generateRecoveryCodes();
     await db.update(users).set({ recoveryCodes: hashes }).where(eq(users.id, me.id));
+    notifySecurity(me, 'Se han generado códigos de recuperación nuevos (los anteriores ya no sirven)', { ip: clientIp(c) });
     return c.json({ recoveryCodes: codes });
   })
 
@@ -261,7 +339,7 @@ export const authRoutes = new Hono<AppEnv>()
   .post('/forgot', validate('json', z.object({ email })), async (c) => {
     const ip = clientIp(c);
     checkLoginLimit(ip);
-    registerFailedLogin(ip); // cuenta como intento, para que no se pueda usar para mandar spam
+    failedLogin(ip, c.req.valid('json').email); // cuenta como intento, para que no se pueda usar para mandar spam
     if (!(await mailEnabled())) throw new HTTPException(400, { message: 'Este servidor no tiene el correo configurado' });
     const [user] = await db.select().from(users).where(eq(users.email, c.req.valid('json').email)).limit(1);
     if (user) {
@@ -294,8 +372,71 @@ export const authRoutes = new Hono<AppEnv>()
     const { token, password: pw } = c.req.valid('json');
     const row = await findPasswordToken(token);
     if (!row) throw new HTTPException(400, { message: 'El enlace ha caducado o ya se ha usado' });
-    await db.update(users).set({ passwordHash: await hashPassword(pw) }).where(eq(users.id, row.userId));
+    const user = await loadUser(row.userId);
+    // Ha abierto un enlace que llegó a su correo: queda confirmado.
+    await db
+      .update(users)
+      .set({ passwordHash: await hashPassword(pw), emailVerifiedAt: user.emailVerifiedAt ?? new Date() })
+      .where(eq(users.id, row.userId));
     await deletePasswordTokens(row.userId);
     await destroyUserSessions(row.userId);
+    if (row.kind === 'reset') {
+      notifySecurity(user, 'Se ha cambiado la contraseña de tu cuenta con un enlace de recuperación', { ip: clientIp(c) });
+    }
     return c.json({ email: row.email });
-  });
+  })
+
+  // ── Verificación del correo ──────────────────────────────────────────────
+
+  .post('/verify', validate('json', z.object({ token: z.string().min(10) })), async (c) => {
+    const row = await findPasswordToken(c.req.valid('json').token, ['verify']);
+    if (!row) throw new HTTPException(400, { message: 'El enlace ha caducado o ya se ha usado' });
+    await db.update(users).set({ emailVerifiedAt: new Date() }).where(eq(users.id, row.userId));
+    await deletePasswordTokens(row.userId, ['verify']);
+    return c.json({ email: row.email });
+  })
+
+  /** Vuelve a mandar el enlace. Pide la contraseña para que no se pueda usar para mandar correos a cualquiera. */
+  .post('/verify/resend', validate('json', z.object({ email, password: z.string().min(1) })), async (c) => {
+    const ip = clientIp(c);
+    checkLoginLimit(ip);
+    const body = c.req.valid('json');
+    const [user] = await db.select().from(users).where(eq(users.email, body.email)).limit(1);
+    if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
+      failedLogin(ip, body.email);
+      throw new HTTPException(401, { message: 'Email o contraseña incorrectos' });
+    }
+    if (user.emailVerifiedAt) return c.body(null, 204);
+    // También cuenta como intento: limita cuántos correos se pueden pedir.
+    failedLogin(ip, body.email);
+    try {
+      await sendVerificationMail(user, c.req.url);
+    } catch (err) {
+      console.error('No se pudo enviar la verificación', err);
+      throw new HTTPException(502, { message: 'No se pudo enviar el correo. Prueba más tarde.' });
+    }
+    return c.body(null, 204);
+  })
+
+  // ── Notificaciones ───────────────────────────────────────────────────────
+
+  .get('/notifications', requireAuth, async (c) => {
+    const me = await loadUser(c.get('user').id);
+    return c.json({ prefs: notificationPrefs(me), mailEnabled: await mailEnabled() });
+  })
+
+  .patch(
+    '/notifications',
+    requireAuth,
+    validate('json', z.partialRecord(z.enum(NOTIFICATION_KEYS), z.boolean())),
+    async (c) => {
+      const me = await loadUser(c.get('user').id);
+      const allowed = notificationPrefs(me);
+      const next = { ...(me.notifications ?? {}) };
+      for (const [key, value] of Object.entries(c.req.valid('json'))) {
+        if (key in allowed) next[key] = value as boolean;
+      }
+      const [user] = await db.update(users).set({ notifications: next }).where(eq(users.id, me.id)).returning();
+      return c.json({ prefs: notificationPrefs(user!) });
+    },
+  );
