@@ -1,7 +1,10 @@
-import { buildFolderTree, folderPath, type Bookmark, type User } from '@estante/shared';
+import { buildFolderTree, folderPath, type Bookmark, type FolderNode, type User } from '@estante/shared';
 import {
+  ArchiveIcon,
   ArrowSquareOutIcon,
   CaretDownIcon,
+  FolderSimpleIcon,
+  TrashIcon,
   CheckCircleIcon,
   MagnifyingGlassIcon,
   PlusIcon,
@@ -12,6 +15,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { useEffect, useMemo, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { Brand, errorText, Favicon, FolderSelect, Thumb, useStored } from '../../components/common';
+import { NewFolder } from '../../components/NewFolder';
 import { getApi, lastFolderItem, logout, panelFolderItem, webUrl } from '../../lib/session';
 import { getCurrentPage, isSavable, openTab, type PageInfo } from '../../lib/tabs';
 
@@ -112,6 +116,17 @@ export function App({ user }: { user: User }) {
           </div>
         </div>
 
+        <div className="-mt-1">
+          <NewFolder
+            roots={roots}
+            parentId={folderId}
+            onCreated={(id) => {
+              setFolderId(id);
+              setTag(undefined);
+            }}
+          />
+        </div>
+
         {/* Etiquetas */}
         {(tags.data?.tags.length ?? 0) > 0 && (
           <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
@@ -137,7 +152,7 @@ export function App({ user }: { user: User }) {
           <p className="py-8 text-center text-[13px] text-ink/50">{debouncedQ ? 'Sin resultados.' : 'Aún no hay nada aquí.'}</p>
         )}
         {items.map((b) => (
-          <Row key={b.id} b={b} />
+          <Row key={b.id} b={b} roots={roots} byId={byId} />
         ))}
         {list.hasNextPage && (
           <button className="btn w-full justify-center" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>
@@ -151,39 +166,120 @@ export function App({ user }: { user: User }) {
   );
 }
 
-/** Clic: abre en la pestaña actual. Ctrl/⌘ o clic central: pestaña nueva. */
-function Row({ b }: { b: Bookmark }) {
+/**
+ * Clic: abre en la pestaña actual. Ctrl/⌘ o clic central: pestaña nueva.
+ * Al pasar el ratón: mover, archivar y borrar (borrar pide un segundo clic).
+ */
+function Row({ b, roots, byId }: { b: Bookmark; roots: FolderNode[]; byId: Map<string, FolderNode> }) {
+  const qc = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!confirming) return;
+    const t = setTimeout(() => setConfirming(false), 4000);
+    return () => clearTimeout(t);
+  }, [confirming]);
+
   const open = async (newTab: boolean) => {
     if (newTab) return openTab(b.url);
     const page = await getCurrentPage();
     if (page?.tabId !== undefined) await browser.tabs.update(page.tabId, { url: b.url });
     else await openTab(b.url);
   };
+
+  const act = async (fn: (api: Awaited<ReturnType<typeof getApi>>) => Promise<unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      await fn(await getApi());
+      await qc.invalidateQueries();
+      browser.runtime.sendMessage({ type: 'refresh-badges' }).catch(() => {});
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+
+  const folderName = b.folderId ? byId.get(b.folderId)?.name : undefined;
+
   return (
-    <a
-      href={b.url}
-      onClick={(e) => {
-        e.preventDefault();
-        open(e.ctrlKey || e.metaKey);
-      }}
-      onAuxClick={(e) => {
-        if (e.button === 1) {
+    <div className={`group relative ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+      <a
+        href={b.url}
+        onClick={(e) => {
           e.preventDefault();
-          open(true);
-        }
-      }}
-      className="paper flex items-center gap-3 rounded-md border border-ink/[.13] p-2 hover:border-ink/35"
-      title={b.url}
-    >
-      <Thumb src={b.imageUrl} className="h-12 w-20 shrink-0" />
-      <div className="min-w-0">
-        <p className="line-clamp-2 font-serif text-[13.5px] leading-snug">{b.title}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink/50">
-          <Favicon src={b.faviconUrl} size={11} />
-          <span className="truncate">{b.domain}</span>
-        </p>
+          open(e.ctrlKey || e.metaKey);
+        }}
+        onAuxClick={(e) => {
+          if (e.button === 1) {
+            e.preventDefault();
+            open(true);
+          }
+        }}
+        className="paper flex items-center gap-3 rounded-md border border-ink/[.13] p-2 hover:border-ink/35"
+        title={b.url}
+      >
+        <Thumb src={b.imageUrl} className="h-12 w-20 shrink-0" />
+        <div className="min-w-0 pr-1">
+          <p className="line-clamp-2 font-serif text-[13.5px] leading-snug">{b.title}</p>
+          <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink/50">
+            <Favicon src={b.faviconUrl} size={11} />
+            <span className="truncate">{b.domain}</span>
+            {folderName && <span className="truncate text-ink/40">· {folderName}</span>}
+          </p>
+        </div>
+      </a>
+
+      {/* Acciones (visibles al pasar el ratón o con el teclado) */}
+      <div
+        className={`absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md bg-white/95 p-0.5 shadow-sm ring-1 ring-ink/10 ${
+          confirming ? 'flex' : 'hidden group-focus-within:flex group-hover:flex'
+        }`}
+      >
+        {confirming ? (
+          <>
+            <span className="px-1.5 text-xs text-ink/70">¿Borrar?</span>
+            <button className="btn h-6 px-2 text-xs" onClick={() => setConfirming(false)}>No</button>
+            <button className="btn btn-danger h-6 px-2 text-xs" onClick={() => act((api) => api.bookmarks.remove(b.id))}>
+              Sí, borrar
+            </button>
+          </>
+        ) : (
+          <>
+            <FolderSelect roots={roots} value={b.folderId} onChange={(id) => act((api) => api.bookmarks.update(b.id, { folderId: id }))}>
+              <span className="grid size-7 place-items-center rounded text-ink/60 hover:bg-ink/[.06] hover:text-ink" title="Mover a otra carpeta">
+                <FolderSimpleIcon size={14} />
+              </span>
+            </FolderSelect>
+            <ActionButton label="Abrir en pestaña nueva" onClick={() => open(true)}>
+              <ArrowSquareOutIcon size={14} />
+            </ActionButton>
+            <ActionButton label="Archivar" onClick={() => act((api) => api.bookmarks.update(b.id, { archived: true }))}>
+              <ArchiveIcon size={14} />
+            </ActionButton>
+            <ActionButton label="Borrar" danger onClick={() => setConfirming(true)}>
+              <TrashIcon size={14} />
+            </ActionButton>
+          </>
+        )}
       </div>
-    </a>
+      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function ActionButton({ label, onClick, danger, children }: { label: string; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={`grid size-7 place-items-center rounded text-ink/60 hover:bg-ink/[.06] ${danger ? 'hover:text-danger' : 'hover:text-ink'}`}
+    >
+      {children}
+    </button>
   );
 }
 

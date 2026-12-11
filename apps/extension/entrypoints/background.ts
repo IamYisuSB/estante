@@ -57,6 +57,10 @@ export default defineBackground(() => {
     if (m?.type === 'saved' && m.tabId !== undefined) {
       browser.tabs.get(m.tabId).then((t) => updateBadge(m.tabId!, t.url)).catch(() => {});
     }
+    // Se borró o archivó algo desde el panel: revisar la pestaña activa de cada ventana.
+    if (m?.type === 'refresh-badges') {
+      browser.tabs.query({ active: true }).then((tabs) => tabs.forEach((t) => t.id !== undefined && updateBadge(t.id, t.url)));
+    }
   });
   tokenItem.watch(() => browser.action.setBadgeText({ text: '' }));
 });

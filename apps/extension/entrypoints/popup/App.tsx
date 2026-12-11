@@ -8,12 +8,14 @@ import {
   PlusIcon,
   SidebarSimpleIcon,
   SignOutIcon,
+  TrashIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { Brand, errorText, Favicon, FolderSelect, useStored } from '../../components/common';
+import { NewFolder } from '../../components/NewFolder';
 import { getApi, lastFolderItem, logout, webUrl } from '../../lib/session';
 import { getCurrentPage, getSelection, isSavable, openSidePanel, openTab, type PageInfo } from '../../lib/tabs';
 
@@ -72,6 +74,8 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
   const [withSelection, setWithSelection] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const [done, setDone] = useState<{ bookmark: BookmarkDetail; updated: boolean } | null>(null);
 
   // Valores iniciales: los del marcador si ya existe; si no, la última carpeta usada.
@@ -140,6 +144,32 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
     }
   }
 
+  async function remove() {
+    if (!saved) return;
+    setBusy(true);
+    setError('');
+    try {
+      await (await getApi()).bookmarks.remove(saved.id);
+      browser.runtime.sendMessage({ type: 'saved', tabId: page.tabId }).catch(() => {});
+      qc.invalidateQueries();
+      setRemoved(true);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (removed) {
+    return (
+      <div className="px-4 pt-3 pb-5 text-center">
+        <TrashIcon size={30} className="mx-auto text-ink/45" />
+        <p className="mt-2 font-serif text-[17px]">Quitada de tu estante</p>
+        <button className="btn mt-4 w-full justify-center" onClick={() => window.close()}>Cerrar</button>
+      </div>
+    );
+  }
+
   if (done) {
     const { bookmark: b, updated } = done;
     const where = b.folderId ? byId.get(b.folderId)?.name : 'Sin carpeta';
@@ -177,9 +207,23 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
       </div>
 
       {saved && (
-        <p className="flex items-center gap-1.5 rounded-[3px] bg-accent-soft px-2.5 py-1.5 text-[12.5px]">
-          <CheckCircleIcon size={14} weight="fill" className="text-ok" /> Ya está en tu estante. Puedes cambiarla aquí.
-        </p>
+        <div className="flex items-center gap-1.5 rounded-[3px] bg-accent-soft py-1 pr-1 pl-2.5 text-[12.5px]">
+          <CheckCircleIcon size={14} weight="fill" className="shrink-0 text-ok" />
+          <span className="flex-1">{confirmDelete ? '¿Quitarla de tu estante?' : 'Ya está en tu estante.'}</span>
+          {confirmDelete ? (
+            <>
+              <button className="btn h-6 px-2 text-xs" onClick={() => setConfirmDelete(false)}>No</button>
+              <button className="btn btn-danger h-6 px-2 text-xs" disabled={busy} onClick={remove}>Sí, quitar</button>
+            </>
+          ) : (
+            <button
+              className="flex h-6 items-center gap-1 rounded px-1.5 text-xs text-ink/55 hover:bg-white/60 hover:text-danger"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <TrashIcon size={12} /> Quitar
+            </button>
+          )}
+        </div>
       )}
 
       {/* Carpeta (tarjeta "seleccionada" del diseño) */}
@@ -199,6 +243,10 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
             </span>
           </FolderSelect>
         </div>
+      </div>
+
+      <div className="-mt-1">
+        <NewFolder roots={roots} parentId={folderId ?? null} onCreated={setFolderId} />
       </div>
 
       {/* Etiquetas */}

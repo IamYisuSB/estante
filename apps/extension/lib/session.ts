@@ -46,8 +46,15 @@ export async function logout() {
   await Promise.all([tokenItem.setValue(null), userItem.setValue(null)]);
 }
 
-/** URL de la web de Estante (mismo servidor que la API). */
+/**
+ * URL de la web de Estante. En producción la API sirve también la web (mismo dominio).
+ * En desarrollo la API está en :3000 y la web en Vite (:5173).
+ * WXT_WEB_URL permite forzar otra dirección.
+ */
 export async function webUrl(params: Record<string, string> = {}) {
+  const server = await serverItem.getValue();
+  const isLocalDev = /^http:\/\/(localhost|127\.0\.0\.1):3000$/.test(server);
+  const base = normalizeServer(import.meta.env.WXT_WEB_URL || (isLocalDev ? server.replace(':3000', ':5173') : server));
   const qs = new URLSearchParams(params).toString();
-  return `${await serverItem.getValue()}/${qs ? `?${qs}` : ''}`;
+  return `${base}/${qs ? `?${qs}` : ''}`;
 }
