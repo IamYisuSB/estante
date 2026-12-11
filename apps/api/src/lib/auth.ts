@@ -1,0 +1,115 @@
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { and, eq, gt } from 'drizzle-orm';
+import type { Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { createMiddleware } from 'hono/factory';
+import { HTTPException } from 'hono/http-exception';
+import { db } from '../db/index.js';
+import { sessions, users } from '../db/schema.js';
+import { isProd } from '../env.js';
+
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+
+export const SESSION_COOKIE = 'estante_session';
+const SESSION_DAYS = 90;
+
+export type AuthUser = { id: string; email: string; name: string };
+export type AppEnv = { Variables: { user: AuthUser; sessionId: string } };
+
+// ── Contraseñas ────────────────────────────────────────────────────────────
+
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16);
+  const hash = await scrypt(password, salt, 64);
+  return `scrypt$${salt.toString('base64')}$${hash.toString('base64')}`;
+}
+
+export async function verifyPassword(password: string, stored: string) {
+  const [algo, saltB64, hashB64] = stored.split('$');
+  if (algo !== 'scrypt' || !saltB64 || !hashB64) return false;
+  const expected = Buffer.from(hashB64, 'base64');
+  const actual = await scrypt(password, Buffer.from(saltB64, 'base64'), expected.length);
+  return timingSafeEqual(actual, expected);
+}
+
+// ── Sesiones ───────────────────────────────────────────────────────────────
+
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+export async function createSession(c: Context, userId: string) {
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
+  await db.insert(sessions).values({
+    id: hashToken(token),
+    userId,
+    userAgent: c.req.header('user-agent')?.slice(0, 300),
+    expiresAt,
+  });
+  setCookie(c, SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: 'Lax',
+    path: '/',
+    expires: expiresAt,
+  });
+  return token;
+}
+
+export async function destroySession(c: Context, sessionId: string) {
+  await db.delete(sessions).where(eq(sessions.id, sessionId));
+  deleteCookie(c, SESSION_COOKIE, { path: '/' });
+}
+
+/** Lee el token del header `Authorization: Bearer …` (extensión) o de la cookie (web). */
+function readToken(c: Context) {
+  const header = c.req.header('authorization');
+  if (header?.toLowerCase().startsWith('bearer ')) return header.slice(7).trim();
+  return getCookie(c, SESSION_COOKIE);
+}
+
+export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
+  const token = readToken(c);
+  if (!token) throw new HTTPException(401, { message: 'No autenticado' });
+
+  const id = hashToken(token);
+  const [row] = await db
+    .select({ id: users.id, email: users.email, name: users.name })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
+    .limit(1);
+  if (!row) throw new HTTPException(401, { message: 'Sesión caducada' });
+
+  c.set('user', row);
+  c.set('sessionId', id);
+  await next();
+});
+
+// ── Límite de intentos de login (en memoria, suficiente para una instancia) ──
+
+const attempts = new Map<string, { count: number; resetAt: number }>();
+const MAX_ATTEMPTS = 10;
+const WINDOW_MS = 15 * 60 * 1000;
+
+export function clientIp(c: Context) {
+  return c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'local';
+}
+
+export function checkLoginLimit(ip: string) {
+  const entry = attempts.get(ip);
+  if (entry && entry.resetAt > Date.now() && entry.count >= MAX_ATTEMPTS) {
+    throw new HTTPException(429, { message: 'Demasiados intentos, prueba más tarde' });
+  }
+}
+
+export function registerFailedLogin(ip: string) {
+  const now = Date.now();
+  const entry = attempts.get(ip);
+  if (!entry || entry.resetAt < now) attempts.set(ip, { count: 1, resetAt: now + WINDOW_MS });
+  else entry.count++;
+}
+
+export function clearLoginAttempts(ip: string) {
+  attempts.delete(ip);
+}

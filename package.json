@@ -1,0 +1,14 @@
+{
+  "name": "estante",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @estante/api",
+    "dev:web": "npm run dev -w @estante/web",
+    "build": "npm run build -w @estante/api && npm run build -w @estante/web",
+    "db:up": "docker compose up -d db"
+  }
+}

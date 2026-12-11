@@ -1,0 +1,146 @@
+import { sql } from 'drizzle-orm';
+import {
+  customType,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
+
+const tsvector = customType<{ data: string }>({
+  dataType: () => 'tsvector',
+});
+
+const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp({ withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+export const users = pgTable('users', {
+  id: uuid().primaryKey().defaultRandom(),
+  email: text().notNull().unique(),
+  name: text().notNull(),
+  passwordHash: text().notNull(),
+  createdAt: createdAt(),
+});
+
+/** Sesiones de la web (cookie) y de la extensión (bearer). El id es el SHA-256 del token. */
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: text().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    userAgent: text(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
+
+/**
+ * Árbol de carpetas. Las carpetas sin padre son las "colecciones"
+ * (Diseño de producto, Desarrollo, Personal…).
+ */
+export const folders = pgTable(
+  'folders',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    parentId: uuid().references((): AnyPgColumn => folders.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    icon: text(),
+    position: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.userId, t.parentId)],
+);
+
+export const bookmarks = pgTable(
+  'bookmarks',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** null = "Sin carpeta" */
+    folderId: uuid().references(() => folders.id, { onDelete: 'set null' }),
+    url: text().notNull(),
+    domain: text().notNull(),
+    title: text().notNull(),
+    description: text(),
+    faviconUrl: text(),
+    imageUrl: text(),
+    note: text(),
+    archivedAt: timestamp({ withTimezone: true }),
+    metadataFetchedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    searchVector: tsvector().generatedAlwaysAs(
+      sql`setweight(to_tsvector('spanish', coalesce(title, '')), 'A') ||
+          setweight(to_tsvector('spanish', coalesce(description, '')), 'B') ||
+          setweight(to_tsvector('spanish', coalesce(note, '')), 'B') ||
+          setweight(to_tsvector('simple', coalesce(domain, '')), 'C')`,
+    ),
+  },
+  (t) => [
+    uniqueIndex().on(t.userId, t.url),
+    index().on(t.userId, t.folderId),
+    index().on(t.userId, t.createdAt),
+    index('bookmarks_search_idx').using('gin', t.searchVector),
+  ],
+);
+
+export const tags = pgTable(
+  'tags',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex().on(t.userId, t.name)],
+);
+
+export const bookmarkTags = pgTable(
+  'bookmark_tags',
+  {
+    bookmarkId: uuid()
+      .notNull()
+      .references(() => bookmarks.id, { onDelete: 'cascade' }),
+    tagId: uuid()
+      .notNull()
+      .references(() => tags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.bookmarkId, t.tagId] }), index().on(t.tagId)],
+);
+
+/** Fragmentos de texto resaltados en la página guardada. */
+export const highlights = pgTable(
+  'highlights',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    bookmarkId: uuid()
+      .notNull()
+      .references(() => bookmarks.id, { onDelete: 'cascade' }),
+    text: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.bookmarkId)],
+);

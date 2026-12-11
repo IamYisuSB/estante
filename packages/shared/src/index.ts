@@ -1,0 +1,225 @@
+// Tipos y cliente de la API de Estante, compartidos por la web y la extensión.
+
+export type User = { id: string; email: string; name: string };
+
+export type Folder = {
+  id: string;
+  parentId: string | null;
+  name: string;
+  icon: string | null;
+  position: number;
+  /** marcadores directos (sin subcarpetas), sin archivar */
+  count: number;
+};
+
+export type FolderTotals = { all: number; unfiled: number; archived: number };
+
+export type Bookmark = {
+  id: string;
+  folderId: string | null;
+  url: string;
+  domain: string;
+  title: string;
+  description: string | null;
+  faviconUrl: string | null;
+  imageUrl: string | null;
+  note: string | null;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  tags: string[];
+  highlightCount: number;
+};
+
+export type Highlight = { id: string; text: string; createdAt: string };
+export type BookmarkDetail = Bookmark & { highlights: Highlight[] };
+export type Tag = { id: string; name: string; count: number };
+
+export type BookmarkQuery = {
+  folderId?: string | 'none';
+  recursive?: boolean;
+  tags?: string[];
+  q?: string;
+  archived?: 'false' | 'true' | 'all';
+  hasNote?: boolean;
+  hasHighlights?: boolean;
+  days?: number;
+  sort?: 'recent' | 'oldest' | 'title' | 'relevance';
+  limit?: number;
+  offset?: number;
+};
+
+export type BookmarkPage = { items: Bookmark[]; total: number; nextOffset: number | null };
+
+export type NewBookmark = {
+  url: string;
+  title?: string;
+  description?: string;
+  faviconUrl?: string;
+  folderId?: string | null;
+  note?: string;
+  tags?: string[];
+  highlights?: string[];
+  fetchMetadata?: boolean;
+};
+
+export type BookmarkPatch = {
+  url?: string;
+  title?: string;
+  folderId?: string | null;
+  note?: string | null;
+  tags?: string[];
+  archived?: boolean;
+};
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public data?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+export type ApiOptions = {
+  /** URL base del servidor, sin barra final. Vacío = mismo origen (la web). */
+  baseUrl?: string;
+  /** Token para `Authorization: Bearer` (la extensión). La web usa la cookie. */
+  getToken?: () => string | null | undefined | Promise<string | null | undefined>;
+  /** Se llama con cualquier 401, p. ej. para volver al login. */
+  onUnauthorized?: () => void;
+};
+
+function toQuery(params: Record<string, unknown>) {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === '' || v === false) continue;
+    if (Array.isArray(v)) {
+      if (v.length) sp.set(k, v.join(','));
+    } else sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : '';
+}
+
+export function createApi(opts: ApiOptions = {}) {
+  const base = `${opts.baseUrl ?? ''}/api`;
+
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const token = await opts.getToken?.();
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const res = await fetch(base + path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'include',
+    });
+    if (res.status === 204) return undefined as T;
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401) opts.onUnauthorized?.();
+      throw new ApiError(res.status, data.error ?? `Error ${res.status}`, data);
+    }
+    return data as T;
+  }
+
+  return {
+    auth: {
+      status: () => request<{ registrationOpen: boolean }>('GET', '/auth/status'),
+      me: () => request<{ user: User }>('GET', '/auth/me'),
+      login: (email: string, password: string) =>
+        request<{ user: User; token: string }>('POST', '/auth/login', { email, password }),
+      register: (email: string, name: string, password: string) =>
+        request<{ user: User; token: string }>('POST', '/auth/register', { email, name, password }),
+      logout: () => request<void>('POST', '/auth/logout'),
+    },
+    folders: {
+      list: () => request<{ folders: Folder[]; totals: FolderTotals }>('GET', '/folders'),
+      create: (data: { name: string; parentId?: string | null; icon?: string | null }) =>
+        request<{ folder: Folder }>('POST', '/folders', data),
+      update: (id: string, data: { name?: string; parentId?: string | null; icon?: string | null; position?: number }) =>
+        request<{ folder: Folder }>('PATCH', `/folders/${id}`, data),
+      remove: (id: string) => request<void>('DELETE', `/folders/${id}`),
+    },
+    bookmarks: {
+      list: (q: BookmarkQuery = {}) =>
+        request<BookmarkPage>(
+          'GET',
+          `/bookmarks${toQuery({ ...q, recursive: q.recursive === false ? 'false' : undefined })}`,
+        ),
+      get: (id: string) => request<{ bookmark: BookmarkDetail }>('GET', `/bookmarks/${id}`),
+      lookup: (url: string) =>
+        request<{ bookmark: BookmarkDetail | null }>('GET', `/bookmarks/lookup${toQuery({ url })}`),
+      create: (data: NewBookmark) => request<{ bookmark: BookmarkDetail }>('POST', '/bookmarks', data),
+      update: (id: string, data: BookmarkPatch) =>
+        request<{ bookmark: BookmarkDetail }>('PATCH', `/bookmarks/${id}`, data),
+      remove: (id: string) => request<void>('DELETE', `/bookmarks/${id}`),
+      bulk: (ids: string[], action: 'move' | 'archive' | 'unarchive' | 'delete', folderId?: string | null) =>
+        request<void>('POST', '/bookmarks/bulk', { ids, action, folderId }),
+      refresh: (id: string) => request<{ bookmark: BookmarkDetail }>('POST', `/bookmarks/${id}/refresh`),
+      addHighlight: (id: string, text: string) =>
+        request<{ highlight: Highlight }>('POST', `/bookmarks/${id}/highlights`, { text }),
+    },
+    highlights: {
+      remove: (id: string) => request<void>('DELETE', `/highlights/${id}`),
+    },
+    tags: {
+      list: (folderId?: string | 'none') => request<{ tags: Tag[] }>('GET', `/tags${toQuery({ folderId })}`),
+      rename: (id: string, name: string) => request<{ tag: Tag; merged: boolean }>('PATCH', `/tags/${id}`, { name }),
+      remove: (id: string) => request<void>('DELETE', `/tags/${id}`),
+    },
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;
+
+// ── Utilidades de carpetas ─────────────────────────────────────────────────
+
+export type FolderNode = Folder & { children: FolderNode[]; total: number; depth: number };
+
+/** Monta el árbol desde la lista plana y calcula `total` (incluye subcarpetas). */
+export function buildFolderTree(folders: Folder[]) {
+  const byId = new Map<string, FolderNode>();
+  for (const f of folders) byId.set(f.id, { ...f, children: [], total: f.count, depth: 0 });
+  const roots: FolderNode[] = [];
+  for (const node of byId.values()) {
+    const parent = node.parentId ? byId.get(node.parentId) : undefined;
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  const sort = (list: FolderNode[]) => list.sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+  const walk = (node: FolderNode, depth: number): number => {
+    node.depth = depth;
+    sort(node.children);
+    node.total = node.count + node.children.reduce((sum, c) => sum + walk(c, depth + 1), 0);
+    return node.total;
+  };
+  sort(roots).forEach((r) => walk(r, 0));
+  return { roots, byId };
+}
+
+/** Ruta desde la raíz hasta la carpeta (para las migas de pan). */
+export function folderPath(byId: Map<string, FolderNode>, id: string | null | undefined) {
+  const path: FolderNode[] = [];
+  let cur = id ? byId.get(id) : undefined;
+  while (cur) {
+    path.unshift(cur);
+    cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+  }
+  return path;
+}
+
+/** Lista plana en orden de árbol, útil para selectores de carpeta. */
+export function flattenTree(roots: FolderNode[]) {
+  const out: FolderNode[] = [];
+  const walk = (n: FolderNode) => {
+    out.push(n);
+    n.children.forEach(walk);
+  };
+  roots.forEach(walk);
+  return out;
+}
