@@ -18,6 +18,7 @@ import { BookmarkGrid, BookmarkList } from './BookmarkViews';
 import { Brand } from './Brand';
 import { SaveDialog } from './SaveDialog';
 import { SearchBox, type SearchPick } from './SearchBox';
+import { ThemeMenu } from './ThemeMenu';
 import { Sidebar } from './Sidebar';
 
 const SORTS: { value: NonNullable<ViewState['sort']>; label: string }[] = [
@@ -109,7 +110,8 @@ function TopBar({
         <Brand />
       </div>
       <SearchBox q={q} total={total} byId={byId} onPick={onPick} />
-      <div className="ml-auto flex items-center gap-3.5">
+      <div className="ml-auto flex items-center gap-2.5">
+        <ThemeMenu />
         <button className="btn btn-primary h-[34px] px-3.5" onClick={onSave} title="Guardar enlace (N)">
           <PlusIcon size={14} weight="bold" /> Guardar enlace
         </button>
@@ -329,7 +331,7 @@ function ViewButton({ on, label, onClick, children }: { on: boolean; label: stri
       aria-pressed={on}
       title={label}
       onClick={onClick}
-      className={`grid h-6 w-7 place-items-center ${on ? 'bg-ink/[.06] text-ink' : 'bg-white text-ink/45 hover:text-ink'}`}
+      className={`grid h-6 w-7 place-items-center ${on ? 'bg-ink/[.06] text-ink' : 'bg-surface text-ink/45 hover:text-ink'}`}
     >
       {children}
     </button>

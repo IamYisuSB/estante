@@ -37,7 +37,7 @@ export function Toaster() {
         <div
           key={t.id}
           role="status"
-          className="pointer-events-auto flex items-center gap-2.5 rounded-md bg-ink px-3.5 py-2.5 text-[13px] text-white shadow-lg"
+          className="pointer-events-auto flex items-center gap-2.5 rounded-md bg-night px-3.5 py-2.5 text-[13px] text-white shadow-lg dark:ring-1 dark:ring-white/15"
         >
           {t.kind === 'ok' ? (
             <CheckCircleIcon size={16} className="text-accent" weight="fill" />

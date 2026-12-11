@@ -47,7 +47,7 @@ export function BookmarkDrawer({
         <Dialog.Overlay className="fixed inset-0 z-30 bg-[#3d3a33]/40" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-y-0 right-0 z-30 flex w-[min(384px,100vw)] flex-col bg-white shadow-[-8px_0_32px_rgba(10,10,10,.12)] outline-none"
+          className="fixed inset-y-0 right-0 z-30 flex w-[min(384px,100vw)] flex-col bg-surface shadow-[-8px_0_32px_rgba(10,10,10,.12)] outline-none"
         >
           {b ? (
             <DrawerBody b={b} roots={roots} byId={byId} onClose={onClose} />

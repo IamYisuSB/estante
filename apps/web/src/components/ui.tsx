@@ -50,7 +50,7 @@ export function Modal({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-[#3d3a33]/40" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed top-[14vh] left-1/2 z-50 w-[calc(100vw-32px)] -translate-x-1/2 rounded-md border border-ink/20 bg-white p-6 shadow-[4px_4px_0_rgba(10,10,10,.12)] outline-none"
+          className="fixed top-[14vh] left-1/2 z-50 w-[calc(100vw-32px)] -translate-x-1/2 rounded-md border border-ink/20 bg-surface p-6 shadow-[4px_4px_0_rgba(10,10,10,.12)] outline-none"
           style={{ maxWidth: width }}
         >
           <div className="mb-5 flex items-center justify-between">
@@ -363,7 +363,7 @@ export function TagInput({
     <>
       <div className="input flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1.5">
         {value.map((t) => (
-          <span key={t} className="tag bg-white">
+          <span key={t} className="tag bg-surface">
             {t}
             <button type="button" aria-label={`Quitar ${t}`} onClick={() => onChange(value.filter((x) => x !== t))}>
               <XIcon size={10} />

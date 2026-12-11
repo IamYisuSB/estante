@@ -169,7 +169,7 @@ export function SearchBox({
 
   return (
     <div className="relative w-full max-w-[480px]">
-      <label className="flex h-9 items-center gap-2 rounded border border-ink/15 bg-white px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] focus-within:border-ink/50">
+      <label className="flex h-9 items-center gap-2 rounded border border-ink/15 bg-surface px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] focus-within:border-ink/50">
         <MagnifyingGlassIcon size={14} className="shrink-0 text-ink/40" />
         <div className="relative min-w-0 flex-1">
           {open && ghost && (

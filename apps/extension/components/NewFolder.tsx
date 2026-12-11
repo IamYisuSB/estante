@@ -58,7 +58,7 @@ export function NewFolder({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-2 rounded-md border border-ink/15 bg-white p-2.5">
+    <form onSubmit={submit} className="space-y-2 rounded-md border border-ink/15 bg-surface p-2.5">
       <input
         className="input h-8"
         placeholder="Nombre de la carpeta"
@@ -70,7 +70,7 @@ export function NewFolder({
       <label className="flex items-center gap-2 text-[12.5px] text-ink/60">
         Dentro de
         <select
-          className="h-8 min-w-0 flex-1 rounded border border-ink/15 bg-white px-1.5 text-[12.5px] text-ink outline-none focus:border-ink/50"
+          className="h-8 min-w-0 flex-1 rounded border border-ink/15 bg-surface px-1.5 text-[12.5px] text-ink outline-none focus:border-ink/50"
           value={parent ?? ''}
           onChange={(e) => setParent(e.target.value || null)}
         >

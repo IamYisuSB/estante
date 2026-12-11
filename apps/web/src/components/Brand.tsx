@@ -3,7 +3,7 @@ export function Brand({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const lg = size === 'lg';
   return (
     <div className="flex items-center gap-[9px]">
-      <span className={`relative shrink-0 rounded-[3px] bg-ink ${lg ? 'size-7' : 'size-5'}`}>
+      <span className={`relative shrink-0 rounded-[3px] bg-night dark:ring-1 dark:ring-ink/25 ${lg ? 'size-7' : 'size-5'}`}>
         <i
           className={`absolute rounded-t-[1px] bg-accent ${lg ? 'top-1 left-1 h-[15px] w-[11px]' : 'top-[3px] left-[3px] h-[11px] w-2'}`}
         />

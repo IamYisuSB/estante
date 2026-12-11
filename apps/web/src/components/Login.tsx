@@ -31,7 +31,7 @@ export function Login() {
   }
 
   return (
-    <div className="grid min-h-full place-items-center bg-[#fbfaf7] px-4">
+    <div className="grid min-h-full place-items-center bg-sunk px-4">
       <form onSubmit={submit} className="paper w-full max-w-sm rounded-md border border-ink/15 p-7 shadow-[3px_3px_0_rgba(10,10,10,.08)]">
         <Brand size="lg" />
         <h1 className="mt-6 font-serif text-xl">{register ? 'Crea tu cuenta' : 'Entra en tu biblioteca'}</h1>

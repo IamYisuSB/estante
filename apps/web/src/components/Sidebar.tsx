@@ -339,7 +339,7 @@ function Account({ user }: { user: User }) {
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger className="flex h-14 items-center gap-[9px] border-t border-ink/10 px-4 text-left outline-none hover:bg-ink/[.02]">
-        <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-ink text-[11px] font-semibold text-accent">
+        <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-night text-[11px] font-semibold text-accent dark:ring-1 dark:ring-ink/25">
           {initials(user.name)}
         </span>
         <span className="min-w-0 flex-1 text-[13px] leading-tight">

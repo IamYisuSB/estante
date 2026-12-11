@@ -4,20 +4,39 @@
   --font-sans: "Commissioner", system-ui, sans-serif;
   --font-serif: "Noticia Text", Georgia, serif;
   --color-ink: #0a0a0a;
+  --color-surface: #ffffff;
+  --color-sunk: #fbfaf7;
+  /* Negro fijo (logo, avisos, texto sobre amarillo): no cambia con el tema. */
+  --color-night: #0a0a0a;
   --color-accent: #ffc601;
   --color-accent-soft: #fff5cc;
   --color-ok: #2e7d46;
   --color-danger: #c2410c;
 }
 
+/* Modo oscuro: clase .dark en <html> (la pone theme-mode.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root.dark {
+    color-scheme: dark;
+    --color-ink: #ece8df;
+    --color-surface: #1b1a18;
+    --color-sunk: #131211;
+    --color-accent-soft: #3d3412;
+    --color-ok: #5cb87a;
+    --color-danger: #f0794a;
+  }
   html,
   body,
   #root {
     height: 100%;
   }
   body {
-    @apply bg-white font-sans text-ink antialiased;
+    @apply bg-surface font-sans text-ink antialiased;
     font-variant-numeric: tabular-nums;
   }
   button {
@@ -31,15 +50,15 @@
 @layer components {
   /* Textura de papel de las tarjetas */
   .paper {
-    background-color: #fff;
+    background-color: var(--color-surface);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='48' height='48' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
   }
 
   .btn {
-    @apply inline-flex h-8 items-center gap-1.5 rounded border border-ink/25 bg-white px-3 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-ink/[.03] disabled:cursor-default disabled:opacity-50;
+    @apply inline-flex h-8 items-center gap-1.5 rounded border border-ink/25 bg-surface px-3 text-[13px] font-medium whitespace-nowrap transition-colors hover:bg-ink/[.03] disabled:cursor-default disabled:opacity-50;
   }
   .btn-primary {
-    @apply border-ink/85 bg-accent font-semibold hover:bg-[#f5be00];
+    @apply border-night/85 bg-accent font-semibold text-night hover:bg-[#f5be00];
   }
   .btn-ghost {
     @apply border-transparent bg-transparent text-ink/60 hover:bg-ink/[.04] hover:text-ink;
@@ -49,7 +68,7 @@
   }
 
   .input {
-    @apply h-9 w-full rounded border border-ink/15 bg-white px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] outline-none placeholder:text-ink/40 focus:border-ink/50;
+    @apply h-9 w-full rounded border border-ink/15 bg-surface px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] outline-none placeholder:text-ink/40 focus:border-ink/50;
   }
   textarea.input {
     @apply h-auto py-2 leading-relaxed;
@@ -64,7 +83,7 @@
   }
 
   .menu {
-    @apply z-50 min-w-48 rounded-md border border-ink/15 bg-white p-1 text-[13px] shadow-[0_8px_24px_rgba(10,10,10,.12)];
+    @apply z-50 min-w-48 rounded-md border border-ink/15 bg-surface p-1 text-[13px] shadow-[0_8px_24px_rgba(10,10,10,.12)] dark:shadow-[0_8px_24px_rgba(0,0,0,.5)];
   }
   .menu-item {
     @apply flex h-8 cursor-pointer items-center gap-2 rounded px-2 text-ink/80 outline-none select-none data-[highlighted]:bg-ink/[.05] data-[highlighted]:text-ink;

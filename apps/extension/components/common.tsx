@@ -1,7 +1,8 @@
+import { getThemeMode, setThemeMode, subscribeTheme, type ThemeMode } from '@estante/shared/theme-mode';
 import { flattenTree, type FolderNode, type User } from '@estante/shared';
-import { GlobeSimpleIcon } from '@phosphor-icons/react';
+import { DesktopIcon, GlobeSimpleIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import type { WxtStorageItem } from 'wxt/utils/storage';
 import { login, serverItem, userItem } from '../lib/session';
 
@@ -30,10 +31,30 @@ export function Root({ children }: { children: (user: User) => ReactNode }) {
   return <QueryClientProvider client={queryClient}>{user ? children(user) : <Login />}</QueryClientProvider>;
 }
 
+const THEME_NEXT: Record<ThemeMode, ThemeMode> = { system: 'light', light: 'dark', dark: 'system' };
+const THEME_LABEL: Record<ThemeMode, string> = { system: 'como el sistema', light: 'claro', dark: 'oscuro' };
+
+/** Botón que alterna el tema: sistema → claro → oscuro. */
+export function ThemeButton() {
+  const mode = useSyncExternalStore(subscribeTheme, getThemeMode);
+  const Icon = mode === 'system' ? DesktopIcon : mode === 'dark' ? MoonIcon : SunIcon;
+  const label = `Tema: ${THEME_LABEL[mode]} (cambiar a ${THEME_LABEL[THEME_NEXT[mode]]})`;
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      onClick={() => setThemeMode(THEME_NEXT[mode])}
+      className="grid size-8 place-items-center rounded text-ink/55 hover:bg-ink/[.05] hover:text-ink"
+    >
+      <Icon size={16} />
+    </button>
+  );
+}
+
 export function Brand({ connected }: { connected?: boolean }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="relative size-[18px] shrink-0 rounded-[3px] bg-ink">
+      <span className="relative size-[18px] shrink-0 rounded-[3px] bg-night dark:ring-1 dark:ring-ink/25">
         <i className="absolute top-[3px] left-[3px] h-[10px] w-[7px] rounded-t-[1px] bg-accent" />
       </span>
       <span className="font-serif text-[16px] leading-none">Estante</span>
@@ -115,7 +136,7 @@ export function Favicon({ src, size = 14 }: { src?: string | null; size?: number
 export function Thumb({ src, className = '' }: { src?: string | null; className?: string }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className={`overflow-hidden rounded-[3px] bg-white shadow-[inset_0_0_0_1px_rgba(10,10,10,.12)] ${className}`}>
+    <div className={`overflow-hidden rounded-[3px] bg-surface shadow-[inset_0_0_0_1px_rgba(10,10,10,.12)] ${className}`}>
       {src && !failed ? (
         <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
       ) : (

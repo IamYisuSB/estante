@@ -48,7 +48,7 @@ function Card({ b, selected, onOpen }: { b: Bookmark; selected: boolean; onOpen:
         rel="noreferrer"
         onClick={(e) => (e.stopPropagation(), trackVisit(b.id))}
         title="Abrir página"
-        className="absolute top-5 right-5 z-[2] grid size-7 place-items-center rounded bg-white/95 text-ink/70 opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
+        className="absolute top-5 right-5 z-[2] grid size-7 place-items-center rounded bg-surface/95 text-ink/70 opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
       >
         <ArrowSquareOutIcon size={14} />
       </a>
@@ -69,7 +69,7 @@ function Card({ b, selected, onOpen }: { b: Bookmark; selected: boolean; onOpen:
 function Capture({ b }: { b: Bookmark }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className="relative h-[148px] overflow-hidden rounded bg-white shadow-[inset_0_0_0_1px_rgba(10,10,10,.13)]">
+    <div className="relative h-[148px] overflow-hidden rounded bg-surface shadow-[inset_0_0_0_1px_rgba(10,10,10,.13)]">
       <div className="flex h-[15px] items-center gap-[3px] border-b border-ink/[.07] px-1.5">
         <i className="size-[3.5px] rounded-full bg-ink/20" />
         <i className="size-[3.5px] rounded-full bg-ink/20" />

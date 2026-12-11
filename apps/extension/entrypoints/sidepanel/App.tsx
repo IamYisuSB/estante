@@ -14,7 +14,7 @@ import {
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { Brand, errorText, Favicon, FolderSelect, Thumb, useStored } from '../../components/common';
+import { Brand, errorText, Favicon, FolderSelect, Thumb, useStored, ThemeButton } from '../../components/common';
 import { NewFolder } from '../../components/NewFolder';
 import { getApi, lastFolderItem, logout, panelFolderItem, webUrl } from '../../lib/session';
 import { getCurrentPage, isSavable, openTab, type PageInfo } from '../../lib/tabs';
@@ -68,6 +68,7 @@ export function App({ user }: { user: User }) {
           <IconButton label="Abrir Estante en una pestaña" onClick={async () => openTab(await webUrl(folderId ? { folder: folderId } : {}))}>
             <ArrowSquareOutIcon size={16} />
           </IconButton>
+          <ThemeButton />
           <IconButton label={`Cerrar sesión (${user.email})`} onClick={() => logout()}>
             <SignOutIcon size={16} />
           </IconButton>
@@ -75,7 +76,7 @@ export function App({ user }: { user: User }) {
       </header>
 
       <div className="shrink-0 space-y-3 px-4 pb-3">
-        <label className="flex h-9 items-center gap-2 rounded border border-ink/15 bg-white px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] focus-within:border-ink/50">
+        <label className="flex h-9 items-center gap-2 rounded border border-ink/15 bg-surface px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] focus-within:border-ink/50">
           <MagnifyingGlassIcon size={14} className="shrink-0 text-ink/40" />
           <input
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink/45"
@@ -135,7 +136,7 @@ export function App({ user }: { user: User }) {
                 key={t.id}
                 onClick={() => setTag(tag === t.name ? undefined : t.name)}
                 className={`h-7 shrink-0 rounded-full border px-2.5 text-[12.5px] ${
-                  tag === t.name ? 'border-ink bg-ink font-medium text-white' : 'border-ink/20 bg-white text-ink/70 hover:border-ink/40'
+                  tag === t.name ? 'border-ink bg-ink font-medium text-surface' : 'border-ink/20 bg-surface text-ink/70 hover:border-ink/40'
                 }`}
               >
                 {t.name}
@@ -234,7 +235,7 @@ function Row({ b, roots, byId }: { b: Bookmark; roots: FolderNode[]; byId: Map<s
 
       {/* Acciones (visibles al pasar el ratón o con el teclado) */}
       <div
-        className={`absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md bg-white/95 p-0.5 shadow-sm ring-1 ring-ink/10 ${
+        className={`absolute top-1.5 right-1.5 flex items-center gap-0.5 rounded-md bg-surface/95 p-0.5 shadow-sm ring-1 ring-ink/10 ${
           confirming ? 'flex' : 'hidden group-focus-within:flex group-hover:flex'
         }`}
       >

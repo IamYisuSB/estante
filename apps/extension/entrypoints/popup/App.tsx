@@ -14,7 +14,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { browser } from 'wxt/browser';
-import { Brand, errorText, Favicon, FolderSelect, useStored } from '../../components/common';
+import { Brand, errorText, Favicon, FolderSelect, useStored, ThemeButton } from '../../components/common';
 import { NewFolder } from '../../components/NewFolder';
 import { getApi, lastFolderItem, logout, webUrl } from '../../lib/session';
 import { getCurrentPage, getSelection, isSavable, openSidePanel, openTab, type PageInfo } from '../../lib/tabs';
@@ -41,6 +41,7 @@ export function App({ user }: { user: User }) {
           <IconButton label="Abrir Estante en una pestaña" onClick={async () => (await openTab(await webUrl()), window.close())}>
             <ArrowSquareOutIcon size={16} />
           </IconButton>
+          <ThemeButton />
           <IconButton label={`Cerrar sesión (${user.email})`} onClick={() => logout()}>
             <SignOutIcon size={16} />
           </IconButton>
@@ -197,7 +198,7 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
     <div className="flex flex-col gap-3 px-4 pb-4">
       {/* La página */}
       <div className="paper flex items-center gap-3 rounded-md border border-ink/[.13] p-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded bg-white shadow-[inset_0_0_0_1px_rgba(10,10,10,.12)]">
+        <span className="grid size-10 shrink-0 place-items-center rounded bg-surface shadow-[inset_0_0_0_1px_rgba(10,10,10,.12)]">
           <Favicon src={page.favIconUrl} size={20} />
         </span>
         <div className="min-w-0">
@@ -217,7 +218,7 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
             </>
           ) : (
             <button
-              className="flex h-6 items-center gap-1 rounded px-1.5 text-xs text-ink/55 hover:bg-white/60 hover:text-danger"
+              className="flex h-6 items-center gap-1 rounded px-1.5 text-xs text-ink/55 hover:bg-surface/60 hover:text-danger"
               onClick={() => setConfirmDelete(true)}
             >
               <TrashIcon size={12} /> Quitar
@@ -252,7 +253,7 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
       {/* Etiquetas */}
       <div className="flex flex-wrap items-center gap-1.5">
         {tags.map((t) => (
-          <span key={t} className="inline-flex h-7 items-center gap-1.5 rounded border border-ink/20 bg-white px-2 text-[12.5px]">
+          <span key={t} className="inline-flex h-7 items-center gap-1.5 rounded border border-ink/20 bg-surface px-2 text-[12.5px]">
             {t}
             <button aria-label={`Quitar ${t}`} className="text-ink/40 hover:text-ink" onClick={() => setTags(tags.filter((x) => x !== t))}>
               <XIcon size={10} />
@@ -304,7 +305,7 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
         )}
         {selection ? (
           <label className="flex cursor-pointer items-start gap-2 rounded px-1 py-1.5 text-[13px] text-ink/75 hover:bg-ink/[.03]">
-            <input type="checkbox" className="mt-0.5 accent-[#0a0a0a]" checked={withSelection} onChange={(e) => setWithSelection(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 accent-ink" checked={withSelection} onChange={(e) => setWithSelection(e.target.checked)} />
             <span className="min-w-0">
               <span className="flex items-center gap-1.5">
                 <HighlighterIcon size={14} className="text-ink/45" /> Guardar el texto seleccionado
