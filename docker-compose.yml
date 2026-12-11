@@ -5,12 +5,12 @@
 #   3. Crea tu cuenta de administrador:
 #      docker compose exec app node dist/cli.js create-admin --email tu@correo.com --name "Tu nombre"
 #
-# O hazlo todo con el instalador: bash <(curl -fsSL https://raw.githubusercontent.com/OWNER/estante/main/install.sh)
+# O hazlo todo con el instalador: bash <(curl -fsSL https://raw.githubusercontent.com/IamYisuSB/estante/main/install.sh)
 name: estante
 
 services:
   app:
-    image: ${ESTANTE_IMAGE:-ghcr.io/OWNER/estante:latest}
+    image: ${ESTANTE_IMAGE:-ghcr.io/iamyisusb/estante:latest}
     restart: unless-stopped
     depends_on:
       db:

@@ -18,7 +18,7 @@ Necesitas un servidor con Docker (y el plugin `docker compose`).
 ### Con el instalador (recomendado)
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/OWNER/estante/main/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/IamYisuSB/estante/main/install.sh)
 ```
 
 Te pregunta el puerto y los datos de tu cuenta de administrador, genera la contraseña de la base de datos,
@@ -29,8 +29,8 @@ sin tocar tus datos.
 
 ```bash
 mkdir estante && cd estante
-curl -fsSLO https://raw.githubusercontent.com/OWNER/estante/main/docker-compose.yml
-curl -fsSL https://raw.githubusercontent.com/OWNER/estante/main/.env.example -o .env   # y edita POSTGRES_PASSWORD
+curl -fsSLO https://raw.githubusercontent.com/IamYisuSB/estante/main/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/IamYisuSB/estante/main/.env.example -o .env   # y edita POSTGRES_PASSWORD
 docker compose up -d
 docker compose exec app node dist/cli.js create-admin --email tu@correo.com --name "Tu nombre"
 ```
@@ -81,7 +81,7 @@ docker compose exec -T db psql -U estante estante < estante-2026-01-01.sql      
 
 ### Versiones
 
-Cada push a `main` publica `ghcr.io/OWNER/estante:latest`. Al crear una etiqueta `vX.Y.Z` se publica además
+Cada push a `main` publica `ghcr.io/iamyisusb/estante:latest`. Al crear una etiqueta `vX.Y.Z` se publica además
 `:X.Y.Z` y se adjuntan los zip de la extensión a la versión de GitHub
 ([.github/workflows/release.yml](.github/workflows/release.yml)).
 

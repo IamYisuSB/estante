@@ -2,13 +2,13 @@
 # Instalador de Estante: descarga docker-compose.yml, genera la configuración,
 # arranca los contenedores y crea la cuenta de administrador.
 #
-#   bash <(curl -fsSL https://raw.githubusercontent.com/OWNER/estante/main/install.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/IamYisuSB/estante/main/install.sh)
 #
-# Variables opcionales: ESTANTE_DIR (carpeta, por defecto ~/estante), ESTANTE_REPO (OWNER/estante),
+# Variables opcionales: ESTANTE_DIR (carpeta, por defecto ~/estante), ESTANTE_REPO (IamYisuSB/estante),
 # ESTANTE_BRANCH (main).
 set -euo pipefail
 
-REPO="${ESTANTE_REPO:-OWNER/estante}"
+REPO="${ESTANTE_REPO:-IamYisuSB/estante}"
 BRANCH="${ESTANTE_BRANCH:-main}"
 DIR="${ESTANTE_DIR:-$HOME/estante}"
 RAW="https://raw.githubusercontent.com/$REPO/$BRANCH"
