@@ -1,6 +1,11 @@
-import { folderPath, type User } from '@estante/shared';
+import { folderPath, type FolderNode, type User } from '@estante/shared';
 import {
   ArchiveIcon,
+  ArrowCounterClockwiseIcon,
+  FolderSimpleIcon,
+  TrashIcon,
+  XCircleIcon,
+  XIcon,
   CaretDownIcon,
   CaretRightIcon,
   CheckIcon,
@@ -14,7 +19,18 @@ import { plural } from '../lib/format';
 import { toBookmarkQuery, useBookmarks, useFolders, useTags } from '../lib/queries';
 import { useViewState, type ViewState } from '../lib/url-state';
 import { BookmarkDrawer } from './BookmarkDrawer';
-import { BookmarkGrid, BookmarkList } from './BookmarkViews';
+import {
+  archiveBookmarks,
+  deleteForever,
+  emptyTrash,
+  moveBookmarks,
+  restoreBookmarks,
+  trashBookmarks,
+} from '../lib/actions';
+import { BookmarkGrid, BookmarkList, type ViewActions } from './BookmarkViews';
+import { ConfirmDialog, FolderPicker } from './ui';
+
+const TRASH_DAYS = 30;
 import { Brand } from './Brand';
 import { SaveDialog } from './SaveDialog';
 import { SearchBox, type SearchPick } from './SearchBox';
@@ -35,7 +51,8 @@ export function Library({ user }: { user: User }) {
   const { roots, byId, totals } = useFolders();
   const [saveOpen, setSaveOpen] = useState(false);
 
-  const folderId = view.folder && view.folder !== 'none' && view.folder !== 'archived' ? view.folder : null;
+  const folderId =
+    view.folder && view.folder !== 'none' && view.folder !== 'archived' && view.folder !== 'trash' ? view.folder : null;
   const openBookmark = useCallback((id: string) => setView({ b: id }), [setView]);
   const closeDrawer = useCallback(() => setView({ b: undefined }), [setView]);
 
@@ -75,7 +92,7 @@ export function Library({ user }: { user: User }) {
           current={view.folder}
           onSelect={(folder) => setView({ folder, tag: undefined, b: undefined })}
         />
-        <Main view={view} setView={setView} byId={byId} onOpen={openBookmark} onSave={() => setSaveOpen(true)} />
+        <Main view={view} setView={setView} roots={roots} byId={byId} onOpen={openBookmark} onSave={() => setSaveOpen(true)} />
       </div>
 
       <BookmarkDrawer id={view.b} roots={roots} byId={byId} onClose={closeDrawer} />
@@ -123,12 +140,14 @@ function TopBar({
 function Main({
   view,
   setView,
+  roots,
   byId,
   onOpen,
   onSave,
 }: {
   view: ViewState;
   setView: ReturnType<typeof useViewState>[1];
+  roots: FolderNode[];
   byId: ReturnType<typeof useFolders>['byId'];
   onOpen: (id: string) => void;
   onSave: () => void;
@@ -145,7 +164,9 @@ function Main({
       ? 'Sin carpeta'
       : view.folder === 'archived'
         ? 'Archivo'
-        : (path.at(-1)?.name ?? (view.folder ? '…' : 'Todos los marcadores'));
+        : view.folder === 'trash'
+          ? 'Papelera'
+          : (path.at(-1)?.name ?? (view.folder ? '…' : 'Todos los marcadores'));
 
   // Carga continua: al llegar al final, pedir la siguiente página.
   const sentinel = useRef<HTMLDivElement>(null);
@@ -160,11 +181,85 @@ function Main({
   }, [bookmarks.hasNextPage, bookmarks.isFetchingNextPage, bookmarks.fetchNextPage]);
 
   // Pestañas de etiquetas: las más usadas aquí + la activa, si no está entre ellas.
-  const tagList = tags.data?.tags.filter((t) => t.count > 0) ?? [];
+  // En la papelera no hay pestañas: las etiquetas cuentan solo lo que no está borrado.
+  const tagList = view.folder === 'trash' ? [] : (tags.data?.tags.filter((t) => t.count > 0) ?? []);
   let tabs = tagList.slice(0, MAX_TABS);
   const active = tagList.find((t) => t.name === view.tag);
   if (active && !tabs.includes(active)) tabs = [...tabs.slice(0, MAX_TABS - 1), active];
   const overflow = tagList.filter((t) => !tabs.includes(t));
+
+  // ── Selección múltiple ──
+  const inTrash = view.folder === 'trash';
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const anchor = useRef<string | null>(null);
+  const queryKey = JSON.stringify(query);
+  useEffect(() => {
+    setPicked(new Set());
+    anchor.current = null;
+  }, [queryKey]);
+  // Quitar de la selección lo que ya no está en la lista (borrado, movido…).
+  useEffect(() => {
+    setPicked((prev) => {
+      if (!prev.size) return prev;
+      const ids = new Set(items.map((b) => b.id));
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [items]);
+
+  const pick = useCallback(
+    (id: string, range: boolean) => {
+      setPicked((prev) => {
+        const next = new Set(prev);
+        const from = anchor.current ? items.findIndex((b) => b.id === anchor.current) : -1;
+        const to = items.findIndex((b) => b.id === id);
+        if (range && from >= 0 && to >= 0) {
+          const [a, z] = from < to ? [from, to] : [to, from];
+          for (const b of items.slice(a, z + 1)) next.add(b.id);
+        } else if (next.has(id)) next.delete(id);
+        else next.add(id);
+        anchor.current = id;
+        return next;
+      });
+    },
+    [items],
+  );
+  const clearPicked = () => setPicked(new Set());
+  const [confirm, setConfirm] = useState<{ kind: 'forever'; ids: string[] } | { kind: 'empty' } | null>(null);
+
+  const viewActions: ViewActions = {
+    picked,
+    onPick: pick,
+    inTrash,
+    onTrash: (id) => void trashBookmarks([id]),
+    onRestore: (id) => void restoreBookmarks([id]),
+    onDeleteForever: (id) => setConfirm({ kind: 'forever', ids: [id] }),
+  };
+
+  const removePicked = () => {
+    const ids = [...picked];
+    if (inTrash) setConfirm({ kind: 'forever', ids });
+    else void trashBookmarks(ids).then((ok) => ok && clearPicked());
+  };
+
+  // Atajos: Ctrl/⌘+A selecciona todo lo cargado, Supr borra lo seleccionado, Esc deselecciona.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu]')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && items.length) {
+        e.preventDefault();
+        setPicked(new Set(items.map((b) => b.id)));
+      } else if (e.key === 'Escape' && picked.size) {
+        clearPicked();
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && picked.size) {
+        e.preventDefault();
+        removePicked();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }); // se vuelve a enganchar en cada render para ver el estado actual
 
   const sort = query.sort ?? 'recent';
   const sortOptions = SORTS.filter((s) => s.value !== 'relevance' || view.q);
@@ -215,7 +310,17 @@ function Main({
             {view.q ? plural(total, 'coincidencia', 'coincidencias') : plural(total, 'marcador', 'marcadores')}
           </span>
         )}
+        {inTrash && !!total && (
+          <button className="btn btn-danger ml-auto" onClick={() => setConfirm({ kind: 'empty' })}>
+            <TrashIcon size={14} /> Vaciar papelera
+          </button>
+        )}
       </div>
+      {inTrash && (
+        <p className="mt-1.5 text-[12.5px] text-ink/50">
+          Lo que borras queda aquí {TRASH_DAYS} días; después se elimina para siempre.
+        </p>
+      )}
 
       {/* Etiquetas + orden + vista */}
       <div className="mt-3.5 flex h-9 shrink-0 items-center justify-between gap-4 border-b border-ink/10">
@@ -287,6 +392,8 @@ function Main({
             <Empty title="Sin resultados" text="Prueba con otras palabras, o busca en toda la biblioteca." />
           ) : view.folder === 'archived' ? (
             <Empty icon={<ArchiveIcon size={22} />} title="El archivo está vacío" text="Arrastra aquí lo que ya no necesitas a mano, sin borrarlo." />
+          ) : inTrash ? (
+            <Empty icon={<TrashIcon size={22} />} title="La papelera está vacía" text="Los marcadores que borres aparecerán aquí durante 30 días." />
           ) : (
             <Empty
               title="Aún no hay nada aquí"
@@ -299,14 +406,134 @@ function Main({
             />
           )
         ) : mode === 'list' ? (
-          <BookmarkList items={items} selectedId={view.b} onOpen={onOpen} />
+          <BookmarkList items={items} selectedId={view.b} onOpen={onOpen} {...viewActions} />
         ) : (
-          <BookmarkGrid items={items} selectedId={view.b} onOpen={onOpen} />
+          <BookmarkGrid items={items} selectedId={view.b} onOpen={onOpen} {...viewActions} />
         )}
         <div ref={sentinel} className="h-8" />
         {bookmarks.isFetchingNextPage && <p className="text-center text-xs text-ink/45">Cargando más…</p>}
       </div>
+
+      {picked.size > 0 && (
+        <SelectionBar
+          count={picked.size}
+          loaded={items.length}
+          total={total ?? items.length}
+          inTrash={inTrash}
+          inArchive={view.folder === 'archived'}
+          roots={roots}
+          onSelectAll={() => setPicked(new Set(items.map((b) => b.id)))}
+          onClear={clearPicked}
+          onMove={(folderId) => {
+            const name = folderId ? (byId.get(folderId)?.name ?? 'la carpeta') : 'Sin carpeta';
+            void moveBookmarks([...picked], folderId, name).then((ok) => ok && clearPicked());
+          }}
+          onArchive={(archived) => void archiveBookmarks([...picked], archived).then((ok) => ok && clearPicked())}
+          onRestore={() => void restoreBookmarks([...picked]).then((ok) => ok && clearPicked())}
+          onRemove={removePicked}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!confirm}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        title={confirm?.kind === 'empty' ? 'Vaciar papelera' : 'Borrar para siempre'}
+        body={
+          confirm?.kind === 'empty' ? (
+            <>Se borrarán para siempre {plural(total ?? 0, 'marcador', 'marcadores')} con sus notas y resaltados. No se puede deshacer.</>
+          ) : (
+            <>
+              Se {confirm?.ids.length === 1 ? 'borrará' : 'borrarán'} para siempre{' '}
+              {plural(confirm?.ids.length ?? 0, 'marcador', 'marcadores')} con sus notas y resaltados. No se puede deshacer.
+            </>
+          )
+        }
+        confirmLabel={confirm?.kind === 'empty' ? 'Vaciar papelera' : 'Borrar para siempre'}
+        onConfirm={async () => {
+          if (!confirm) return;
+          const ok = confirm.kind === 'empty' ? await emptyTrash() : await deleteForever(confirm.ids);
+          if (ok) {
+            setConfirm(null);
+            clearPicked();
+          }
+        }}
+      />
     </main>
+  );
+}
+
+/** Barra flotante con las acciones para los marcadores seleccionados. */
+function SelectionBar({
+  count,
+  loaded,
+  total,
+  inTrash,
+  inArchive,
+  roots,
+  onSelectAll,
+  onClear,
+  onMove,
+  onArchive,
+  onRestore,
+  onRemove,
+}: {
+  count: number;
+  loaded: number;
+  total: number;
+  inTrash: boolean;
+  inArchive: boolean;
+  roots: FolderNode[];
+  onSelectAll: () => void;
+  onClear: () => void;
+  onMove: (folderId: string | null) => void;
+  onArchive: (archived: boolean) => void;
+  onRestore: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="pointer-events-none sticky bottom-4 z-30 mt-4 flex justify-center">
+      <div
+        role="toolbar"
+        aria-label="Acciones de la selección"
+        className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-ink/20 bg-surface py-1.5 pr-1.5 pl-3.5 text-[13px] shadow-[0_10px_30px_rgba(10,10,10,.18)] dark:shadow-[0_10px_30px_rgba(0,0,0,.6)]"
+      >
+        <span className="font-semibold tabular-nums">{plural(count, 'seleccionado', 'seleccionados')}</span>
+        {count < loaded && (
+          <button className="ml-1 text-ink/55 underline-offset-2 hover:text-ink hover:underline" onClick={onSelectAll}>
+            Seleccionar los {loaded}
+            {total > loaded ? ' cargados' : ''}
+          </button>
+        )}
+        <span className="mx-1.5 h-5 w-px bg-ink/15" />
+        {inTrash ? (
+          <>
+            <button className="btn" onClick={onRestore}>
+              <ArrowCounterClockwiseIcon size={14} /> Restaurar
+            </button>
+            <button className="btn btn-danger" onClick={onRemove}>
+              <XCircleIcon size={14} /> Borrar para siempre
+            </button>
+          </>
+        ) : (
+          <>
+            <FolderPicker roots={roots} onChange={onMove} align="start">
+              <button className="btn">
+                <FolderSimpleIcon size={14} /> Mover
+              </button>
+            </FolderPicker>
+            <button className="btn" onClick={() => onArchive(!inArchive)}>
+              <ArchiveIcon size={14} /> {inArchive ? 'Sacar del archivo' : 'Archivar'}
+            </button>
+            <button className="btn btn-danger" onClick={onRemove} title="Mover a la papelera (Supr)">
+              <TrashIcon size={14} /> Borrar
+            </button>
+          </>
+        )}
+        <button aria-label="Cancelar selección (Esc)" title="Cancelar selección (Esc)" className="btn btn-ghost px-2" onClick={onClear}>
+          <XIcon size={14} />
+        </button>
+      </div>
+    </div>
   );
 }
 

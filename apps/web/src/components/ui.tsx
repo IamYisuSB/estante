@@ -167,7 +167,8 @@ export function FolderPicker({
   align = 'end',
 }: {
   roots: FolderNode[];
-  value: string | null;
+  /** Carpeta actual (se marca con ✓). undefined = ninguna marcada. */
+  value?: string | null;
   onChange: (folderId: string | null) => void;
   children: ReactNode;
   align?: 'start' | 'end';

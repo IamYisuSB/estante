@@ -210,11 +210,11 @@ function SaveForm({ page, selection }: { page: PageInfo; selection: string }) {
       {saved && (
         <div className="flex items-center gap-1.5 rounded-[3px] bg-accent-soft py-1 pr-1 pl-2.5 text-[12.5px]">
           <CheckCircleIcon size={14} weight="fill" className="shrink-0 text-ok" />
-          <span className="flex-1">{confirmDelete ? '¿Quitarla de tu estante?' : 'Ya está en tu estante.'}</span>
+          <span className="flex-1">{confirmDelete ? '¿Mandarla a la papelera?' : 'Ya está en tu estante.'}</span>
           {confirmDelete ? (
             <>
               <button className="btn h-6 px-2 text-xs" onClick={() => setConfirmDelete(false)}>No</button>
-              <button className="btn btn-danger h-6 px-2 text-xs" disabled={busy} onClick={remove}>Sí, quitar</button>
+              <button className="btn btn-danger h-6 px-2 text-xs" disabled={busy} onClick={remove}>Sí</button>
             </>
           ) : (
             <button

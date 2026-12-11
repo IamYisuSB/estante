@@ -22,6 +22,7 @@ import { api, queryClient } from "../lib/api";
 import { initials } from "../lib/format";
 import { invalidateLibrary } from "../lib/queries";
 import { toast } from "../lib/toast";
+import { trashBookmarks } from "../lib/actions";
 import { AccountDialog, TeamDialog } from "./Team";
 import { ConfirmDialog, PromptDialog } from "./ui";
 
@@ -82,8 +83,9 @@ export function Sidebar({
 
   /** Soltar marcadores arrastrados sobre una fila. */
   const dropTo =
-    (target: { folderId: string | null } | "archive") =>
+    (target: { folderId: string | null } | "archive" | "trash") =>
     async (ids: string[]) => {
+      if (target === "trash") return void trashBookmarks(ids);
       try {
         if (target === "archive") await api.bookmarks.bulk(ids, "archive");
         else await api.bookmarks.bulk(ids, "move", target.folderId);
@@ -190,6 +192,14 @@ export function Sidebar({
           icon={<ArchiveIcon size={14} />}
           label="Archivo"
           count={totals?.archived}
+        />
+        <Row
+          active={current === "trash"}
+          onClick={() => onSelect("trash")}
+          onDropIds={dropTo("trash")}
+          icon={<TrashIcon size={14} />}
+          label="Papelera"
+          count={totals?.trash}
         />
       </nav>
 

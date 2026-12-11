@@ -15,7 +15,7 @@ export type Folder = {
   count: number;
 };
 
-export type FolderTotals = { all: number; unfiled: number; archived: number };
+export type FolderTotals = { all: number; unfiled: number; archived: number; trash: number };
 
 export type Bookmark = {
   id: string;
@@ -28,6 +28,8 @@ export type Bookmark = {
   imageUrl: string | null;
   note: string | null;
   archivedAt: string | null;
+  /** En la papelera desde esta fecha (null = no está en la papelera). */
+  deletedAt: string | null;
   /** Última vez que se abrió (desde la extensión o la web). */
   lastVisitedAt: string | null;
   visitCount: number;
@@ -47,6 +49,8 @@ export type BookmarkQuery = {
   tags?: string[];
   q?: string;
   archived?: 'false' | 'true' | 'all';
+  /** Ver la papelera */
+  trash?: boolean;
   hasNote?: boolean;
   hasHighlights?: boolean;
   days?: number;
@@ -173,9 +177,16 @@ export function createApi(opts: ApiOptions = {}) {
       create: (data: NewBookmark) => request<{ bookmark: BookmarkDetail }>('POST', '/bookmarks', data),
       update: (id: string, data: BookmarkPatch) =>
         request<{ bookmark: BookmarkDetail }>('PATCH', `/bookmarks/${id}`, data),
-      remove: (id: string) => request<void>('DELETE', `/bookmarks/${id}`),
-      bulk: (ids: string[], action: 'move' | 'archive' | 'unarchive' | 'delete', folderId?: string | null) =>
-        request<void>('POST', '/bookmarks/bulk', { ids, action, folderId }),
+      /** Lo manda a la papelera (o lo borra del todo si ya estaba en ella o con `permanent`). */
+      remove: (id: string, permanent = false) =>
+        request<void>('DELETE', `/bookmarks/${id}${permanent ? '?permanent=true' : ''}`),
+      /** `trash` = a la papelera, `restore` = sacar de ella, `delete` = borrar para siempre. */
+      bulk: (
+        ids: string[],
+        action: 'move' | 'archive' | 'unarchive' | 'trash' | 'restore' | 'delete',
+        folderId?: string | null,
+      ) => request<void>('POST', '/bookmarks/bulk', { ids, action, folderId }),
+      emptyTrash: () => request<{ deleted: number }>('DELETE', '/bookmarks/trash'),
       refresh: (id: string) => request<{ bookmark: BookmarkDetail }>('POST', `/bookmarks/${id}/refresh`),
       /** Anota que has abierto el marcador. */
       visit: (id: string) =>

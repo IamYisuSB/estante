@@ -29,16 +29,20 @@ export const folderRoutes = new Hono<AppEnv>()
         count: sql<number>`count(${bookmarks.id})::int`,
       })
       .from(folders)
-      .leftJoin(bookmarks, and(eq(bookmarks.folderId, folders.id), isNull(bookmarks.archivedAt)))
+      .leftJoin(
+        bookmarks,
+        and(eq(bookmarks.folderId, folders.id), isNull(bookmarks.archivedAt), isNull(bookmarks.deletedAt)),
+      )
       .where(eq(folders.userId, userId))
       .groupBy(folders.id)
       .orderBy(folders.position, folders.name);
 
     const [totals] = await db
       .select({
-        all: sql<number>`count(*) filter (where ${bookmarks.archivedAt} is null)::int`,
-        unfiled: sql<number>`count(*) filter (where ${bookmarks.archivedAt} is null and ${bookmarks.folderId} is null)::int`,
-        archived: sql<number>`count(*) filter (where ${bookmarks.archivedAt} is not null)::int`,
+        all: sql<number>`count(*) filter (where ${bookmarks.archivedAt} is null and ${bookmarks.deletedAt} is null)::int`,
+        unfiled: sql<number>`count(*) filter (where ${bookmarks.archivedAt} is null and ${bookmarks.deletedAt} is null and ${bookmarks.folderId} is null)::int`,
+        archived: sql<number>`count(*) filter (where ${bookmarks.archivedAt} is not null and ${bookmarks.deletedAt} is null)::int`,
+        trash: sql<number>`count(*) filter (where ${bookmarks.deletedAt} is not null)::int`,
       })
       .from(bookmarks)
       .where(eq(bookmarks.userId, userId));

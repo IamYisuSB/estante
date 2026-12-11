@@ -169,7 +169,7 @@ export function App({ user }: { user: User }) {
 
 /**
  * Clic: abre en la pestaña actual. Ctrl/⌘ o clic central: pestaña nueva.
- * Al pasar el ratón: mover, archivar y borrar (borrar pide un segundo clic).
+ * Al pasar el ratón: mover, archivar y mandar a la papelera (pide un segundo clic).
  */
 function Row({ b, roots, byId }: { b: Bookmark; roots: FolderNode[]; byId: Map<string, FolderNode> }) {
   const qc = useQueryClient();
@@ -241,10 +241,10 @@ function Row({ b, roots, byId }: { b: Bookmark; roots: FolderNode[]; byId: Map<s
       >
         {confirming ? (
           <>
-            <span className="px-1.5 text-xs text-ink/70">¿Borrar?</span>
+            <span className="px-1.5 text-xs text-ink/70">¿A la papelera?</span>
             <button className="btn h-6 px-2 text-xs" onClick={() => setConfirming(false)}>No</button>
             <button className="btn btn-danger h-6 px-2 text-xs" onClick={() => act((api) => api.bookmarks.remove(b.id))}>
-              Sí, borrar
+              Sí
             </button>
           </>
         ) : (
@@ -260,7 +260,7 @@ function Row({ b, roots, byId }: { b: Bookmark; roots: FolderNode[]; byId: Map<s
             <ActionButton label="Archivar" onClick={() => act((api) => api.bookmarks.update(b.id, { archived: true }))}>
               <ArchiveIcon size={14} />
             </ActionButton>
-            <ActionButton label="Borrar" danger onClick={() => setConfirming(true)}>
+            <ActionButton label="Mover a la papelera" danger onClick={() => setConfirming(true)}>
               <TrashIcon size={14} />
             </ActionButton>
           </>

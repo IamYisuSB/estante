@@ -5,7 +5,7 @@ import { useCallback, useSyncExternalStore } from 'react';
  * recargar, compartir el enlace y el botón "atrás" funcionen.
  */
 export type ViewState = {
-  /** uuid de carpeta | "none" (sin carpeta) | "archived" | undefined (todos) */
+  /** uuid de carpeta | "none" (sin carpeta) | "archived" | "trash" (papelera) | undefined (todos) */
   folder?: string;
   tag?: string;
   q?: string;

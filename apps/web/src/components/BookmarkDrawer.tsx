@@ -22,6 +22,7 @@ import { api, queryClient } from '../lib/api';
 import { displayUrl, formatDate, formatDateTime, timeAgo } from '../lib/format';
 import { invalidateLibrary, trackVisit, useBookmark, useUpdateBookmark } from '../lib/queries';
 import { toast } from '../lib/toast';
+import { deleteForever, restoreBookmarks, trashBookmarks } from '../lib/actions';
 import { ConfirmDialog, Favicon, FolderPicker, TagCombo } from './ui';
 
 export function BookmarkDrawer({
@@ -93,7 +94,9 @@ function DrawerBody({
       {/* Cabecera: migas + menú + cerrar */}
       <div className="flex h-[62px] shrink-0 items-center gap-1.5 px-5 text-[12.5px] text-ink/50">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          {b.archivedAt ? (
+          {b.deletedAt ? (
+            <span className="flex items-center gap-1.5 text-danger"><TrashIcon size={13} /> En la papelera</span>
+          ) : b.archivedAt ? (
             <span className="flex items-center gap-1.5"><ArchiveIcon size={13} /> Archivo</span>
           ) : path.length ? (
             path.map((f, i) => (
@@ -132,9 +135,23 @@ function DrawerBody({
                 {b.archivedAt ? 'Sacar del archivo' : 'Archivar'}
               </Menu.Item>
               <Menu.Separator className="menu-sep" />
-              <Menu.Item className="menu-item text-danger data-[highlighted]:text-danger" onSelect={() => setConfirmDelete(true)}>
-                <TrashIcon size={14} /> Eliminar
-              </Menu.Item>
+              {b.deletedAt ? (
+                <>
+                  <Menu.Item className="menu-item" onSelect={() => void restoreBookmarks([b.id])}>
+                    <ArrowUUpLeftIcon size={14} /> Sacar de la papelera
+                  </Menu.Item>
+                  <Menu.Item className="menu-item text-danger data-[highlighted]:text-danger" onSelect={() => setConfirmDelete(true)}>
+                    <TrashIcon size={14} /> Borrar para siempre
+                  </Menu.Item>
+                </>
+              ) : (
+                <Menu.Item
+                  className="menu-item text-danger data-[highlighted]:text-danger"
+                  onSelect={async () => (await trashBookmarks([b.id])) && onClose()}
+                >
+                  <TrashIcon size={14} /> Mover a la papelera
+                </Menu.Item>
+              )}
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>
@@ -213,15 +230,11 @@ function DrawerBody({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Eliminar marcador"
+        title="Borrar para siempre"
         body={<>Se borrará «{b.title}» con su nota y sus resaltados. No se puede deshacer.</>}
-        confirmLabel="Eliminar"
+        confirmLabel="Borrar para siempre"
         onConfirm={async () => {
-          await api.bookmarks.remove(b.id);
-          onClose();
-          queryClient.removeQueries({ queryKey: ['bookmark', b.id] });
-          await invalidateLibrary();
-          toast.ok('Marcador eliminado');
+          if (await deleteForever([b.id])) onClose();
         }}
       />
     </>

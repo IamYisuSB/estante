@@ -1,57 +1,147 @@
 import type { Bookmark } from '@estante/shared';
-import { ArrowSquareOutIcon, HighlighterIcon, NoteIcon } from '@phosphor-icons/react';
-import { useState, type DragEvent } from 'react';
+import {
+  ArrowCounterClockwiseIcon,
+  ArrowSquareOutIcon,
+  CheckIcon,
+  HighlighterIcon,
+  NoteIcon,
+  TrashIcon,
+  XCircleIcon,
+} from '@phosphor-icons/react';
+import { useState, type DragEvent, type MouseEvent, type ReactNode } from 'react';
 import { displayUrl, formatDate, timeAgo } from '../lib/format';
 import { trackVisit } from '../lib/queries';
 import { DRAG_TYPE } from './Sidebar';
 import { Favicon } from './ui';
 
-type Props = { items: Bookmark[]; selectedId?: string; onOpen: (id: string) => void };
+export type ViewActions = {
+  /** Marcadores elegidos para acciones en bloque. */
+  picked: Set<string>;
+  /** Marcar o desmarcar (con Mayús, el rango desde el último marcado). */
+  onPick: (id: string, range: boolean) => void;
+  inTrash: boolean;
+  onTrash: (id: string) => void;
+  onRestore: (id: string) => void;
+  onDeleteForever: (id: string) => void;
+};
+type Props = ViewActions & { items: Bookmark[]; selectedId?: string; onOpen: (id: string) => void };
 
-function dragStart(e: DragEvent, b: Bookmark) {
-  e.dataTransfer.setData(DRAG_TYPE, JSON.stringify([b.id]));
+function dragStart(e: DragEvent, b: Bookmark, picked: Set<string>) {
+  // Si arrastras uno de los marcados, se mueven todos los marcados.
+  const ids = picked.has(b.id) ? [...picked] : [b.id];
+  e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(ids));
   e.dataTransfer.setData('text/uri-list', b.url);
   e.dataTransfer.effectAllowed = 'copyMove';
 }
 
-export function BookmarkGrid({ items, selectedId, onOpen }: Props) {
+/** Clic en la tarjeta: abre el detalle, o marca/desmarca si ya estás seleccionando. */
+function clickHandler(b: Bookmark, p: Props) {
+  return (e: MouseEvent) => {
+    if (p.picked.size > 0 || e.shiftKey || e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      p.onPick(b.id, e.shiftKey);
+    } else p.onOpen(b.id);
+  };
+}
+
+export function BookmarkGrid(p: Props) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-4 gap-y-5 pt-2">
-      {items.map((b) => (
-        <Card key={b.id} b={b} selected={b.id === selectedId} onOpen={() => onOpen(b.id)} />
+      {p.items.map((b) => (
+        <Card key={b.id} b={b} p={p} />
       ))}
     </div>
   );
 }
 
-function Card({ b, selected, onOpen }: { b: Bookmark; selected: boolean; onOpen: () => void }) {
+function PickBox({ checked, visible, onToggle, className = '' }: { checked: boolean; visible: boolean; onToggle: (range: boolean) => void; className?: string }) {
+  return (
+    <button
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={checked ? 'Quitar de la selección' : 'Seleccionar'}
+      onClick={(e) => (e.stopPropagation(), onToggle(e.shiftKey))}
+      className={`grid size-[18px] shrink-0 place-items-center rounded-[3px] border transition-opacity focus-visible:opacity-100 ${
+        checked ? 'border-ink bg-ink text-surface' : 'border-ink/35 bg-surface/95 hover:border-ink/70'
+      } ${checked || visible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${className}`}
+    >
+      {checked && <CheckIcon size={11} weight="bold" />}
+    </button>
+  );
+}
+
+/** Botones rápidos al pasar el ratón: abrir y a la papelera (o restaurar y borrar en la papelera). */
+function QuickActions({ b, p, className }: { b: Bookmark; p: Props; className: string }) {
+  const btn = (label: string, onClick: () => void, icon: ReactNode, danger = false) => (
+    <button
+      title={label}
+      aria-label={label}
+      onClick={(e) => (e.stopPropagation(), onClick())}
+      className={`grid size-7 place-items-center rounded text-ink/60 hover:bg-ink/[.06] ${danger ? 'hover:text-danger' : 'hover:text-ink'}`}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <div className={className}>
+      {p.inTrash ? (
+        <>
+          {btn('Restaurar', () => p.onRestore(b.id), <ArrowCounterClockwiseIcon size={14} />)}
+          {btn('Borrar para siempre', () => p.onDeleteForever(b.id), <XCircleIcon size={14} />, true)}
+        </>
+      ) : (
+        <>
+          <a
+            href={b.url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => (e.stopPropagation(), trackVisit(b.id))}
+            title="Abrir página"
+            aria-label="Abrir página"
+            className="grid size-7 place-items-center rounded text-ink/60 hover:bg-ink/[.06] hover:text-ink"
+          >
+            <ArrowSquareOutIcon size={14} />
+          </a>
+          {btn('Mover a la papelera', () => p.onTrash(b.id), <TrashIcon size={14} />, true)}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Card({ b, p }: { b: Bookmark; p: Props }) {
+  const selected = b.id === p.selectedId;
+  const picked = p.picked.has(b.id);
   return (
     <article
       draggable
-      onDragStart={(e) => dragStart(e, b)}
-      onClick={onOpen}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen()}
+      onDragStart={(e) => dragStart(e, b, p.picked)}
+      onClick={clickHandler(b, p)}
+      onKeyDown={(e) => e.key === 'Enter' && p.onOpen(b.id)}
       tabIndex={0}
       className={`paper group relative cursor-pointer rounded-md border p-3 outline-none transition-[border-color,box-shadow] focus-visible:ring-2 focus-visible:ring-accent ${
-        selected
-          ? 'border-ink/50 shadow-[3px_3px_0_rgba(10,10,10,.16)]'
-          : 'border-ink/[.13] shadow-[0_1px_0_rgba(10,10,10,.05)] hover:border-ink/30'
+        picked
+          ? 'border-ink/70 ring-2 ring-accent'
+          : selected
+            ? 'border-ink/50 shadow-[3px_3px_0_rgba(10,10,10,.16)]'
+            : 'border-ink/[.13] shadow-[0_1px_0_rgba(10,10,10,.05)] hover:border-ink/30'
       }`}
     >
-      {selected && <span className="absolute -inset-x-px -top-px z-[3] h-[7px] rounded-[8px_5px_0_0] bg-accent" />}
+      {selected && !picked && <span className="absolute -inset-x-px -top-px z-[3] h-[7px] rounded-[8px_5px_0_0] bg-accent" />}
 
       <Capture b={b} />
 
-      <a
-        href={b.url}
-        target="_blank"
-        rel="noreferrer"
-        onClick={(e) => (e.stopPropagation(), trackVisit(b.id))}
-        title="Abrir página"
-        className="absolute top-5 right-5 z-[2] grid size-7 place-items-center rounded bg-surface/95 text-ink/70 opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
-      >
-        <ArrowSquareOutIcon size={14} />
-      </a>
+      <PickBox
+        checked={picked}
+        visible={p.picked.size > 0}
+        onToggle={(range) => p.onPick(b.id, range)}
+        className="absolute top-[25px] left-[18px] z-[2]"
+      />
+      <QuickActions
+        b={b}
+        p={p}
+        className="absolute top-5 right-5 z-[2] flex rounded-md bg-surface/95 p-0.5 opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+      />
 
       <h3 className="mt-2.5 line-clamp-2 min-h-[38px] font-serif text-[14.5px] leading-[1.32]">{b.title}</h3>
       <div className="mt-2 flex items-center gap-1.5 text-xs text-ink/50">
@@ -147,22 +237,23 @@ function Skeleton({ seed }: { seed: string }) {
   );
 }
 
-export function BookmarkList({ items, selectedId, onOpen }: Props) {
+export function BookmarkList(p: Props) {
   return (
     <ul className="pt-1">
-      {items.map((b) => (
+      {p.items.map((b) => (
         <li
           key={b.id}
           draggable
-          onDragStart={(e) => dragStart(e, b)}
-          onClick={() => onOpen(b.id)}
-          onKeyDown={(e) => e.key === 'Enter' && onOpen(b.id)}
+          onDragStart={(e) => dragStart(e, b, p.picked)}
+          onClick={clickHandler(b, p)}
+          onKeyDown={(e) => e.key === 'Enter' && p.onOpen(b.id)}
           tabIndex={0}
           className={`group relative flex h-12 cursor-pointer items-center gap-3 border-b border-ink/[.07] px-2 text-[13px] outline-none focus-visible:bg-ink/[.03] ${
-            b.id === selectedId ? 'bg-accent-soft/60' : 'hover:bg-ink/[.025]'
+            p.picked.has(b.id) || b.id === p.selectedId ? 'bg-accent-soft/60' : 'hover:bg-ink/[.025]'
           }`}
         >
-          {b.id === selectedId && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-[2px] bg-accent" />}
+          {b.id === p.selectedId && <span className="absolute top-2 bottom-2 left-0 w-[3px] rounded-r-[2px] bg-accent" />}
+          <PickBox checked={p.picked.has(b.id)} visible={p.picked.size > 0} onToggle={(range) => p.onPick(b.id, range)} />
           <Favicon src={b.faviconUrl} size={14} />
           <span className="min-w-0 flex-1 truncate font-serif text-[14px]">{b.title}</span>
           <span className="hidden w-56 truncate text-xs text-ink/45 lg:block">{displayUrl(b.url)}</span>
@@ -171,22 +262,23 @@ export function BookmarkList({ items, selectedId, onOpen }: Props) {
               <span key={t} className="tag">{t}</span>
             ))}
           </span>
-          <span
-            className="w-24 text-right text-xs text-ink/45"
-            title={b.lastVisitedAt ? `Última visita ${timeAgo(b.lastVisitedAt)}` : 'Sin visitas desde que la guardaste'}
-          >
-            {formatDate(b.createdAt)}
-          </span>
-          <a
-            href={b.url}
-            target="_blank"
-            rel="noreferrer"
-            onClick={(e) => (e.stopPropagation(), trackVisit(b.id))}
-            title="Abrir página"
-            className="grid size-7 place-items-center rounded text-ink/45 opacity-0 group-hover:opacity-100 hover:bg-ink/[.05] hover:text-ink focus-visible:opacity-100"
-          >
-            <ArrowSquareOutIcon size={14} />
-          </a>
+          {p.inTrash && b.deletedAt ? (
+            <span className="w-24 text-right text-xs text-ink/45" title="Fecha en que lo borraste">
+              {timeAgo(b.deletedAt)}
+            </span>
+          ) : (
+            <span
+              className="w-24 text-right text-xs text-ink/45"
+              title={b.lastVisitedAt ? `Última visita ${timeAgo(b.lastVisitedAt)}` : 'Sin visitas desde que la guardaste'}
+            >
+              {formatDate(b.createdAt)}
+            </span>
+          )}
+          <QuickActions
+            b={b}
+            p={p}
+            className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+          />
         </li>
       ))}
     </ul>

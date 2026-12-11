@@ -86,6 +86,8 @@ export const bookmarks = pgTable(
     imageUrl: text(),
     note: text(),
     archivedAt: timestamp({ withTimezone: true }),
+    /** En la papelera desde esta fecha (se borra del todo a los 30 días). */
+    deletedAt: timestamp({ withTimezone: true }),
     /** Última vez que abriste la página (lo anotan la extensión y la web). */
     lastVisitedAt: timestamp({ withTimezone: true }),
     visitCount: integer().notNull().default(0),
@@ -104,6 +106,7 @@ export const bookmarks = pgTable(
     index().on(t.userId, t.folderId),
     index().on(t.userId, t.createdAt),
     index().on(t.userId, t.lastVisitedAt),
+    index().on(t.userId, t.deletedAt),
     index('bookmarks_search_idx').using('gin', t.searchVector),
   ],
 );

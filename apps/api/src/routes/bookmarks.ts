@@ -52,6 +52,8 @@ const listQuery = z.object({
     .transform((v) => (v ? v.split(',').map(normalizeTag).filter(Boolean) : [])),
   q: z.string().trim().max(200).optional(),
   archived: z.enum(['false', 'true', 'all']).default('false'),
+  /** true = ver la papelera (ignora `archived`) */
+  trash: z.enum(['true']).optional(),
   hasNote: z.enum(['true']).optional(),
   hasHighlights: z.enum(['true']).optional(),
   /** solo los guardados en los últimos N días */
@@ -75,8 +77,12 @@ export const bookmarkRoutes = new Hono<AppEnv>()
     else if (q.folderId && q.recursive) where.push(sql`${bookmarks.folderId} in ${folderSubtree(userId, q.folderId)}`);
     else if (q.folderId) where.push(eq(bookmarks.folderId, q.folderId));
 
-    if (q.archived === 'false') where.push(isNull(bookmarks.archivedAt));
-    if (q.archived === 'true') where.push(isNotNull(bookmarks.archivedAt));
+    if (q.trash) where.push(isNotNull(bookmarks.deletedAt));
+    else {
+      where.push(isNull(bookmarks.deletedAt));
+      if (q.archived === 'false') where.push(isNull(bookmarks.archivedAt));
+      if (q.archived === 'true') where.push(isNotNull(bookmarks.archivedAt));
+    }
     if (q.hasNote) where.push(sql`coalesce(${bookmarks.note}, '') <> ''`);
     if (q.hasHighlights) {
       where.push(sql`exists (select 1 from ${highlights} h where h.bookmark_id = ${bookmarks.id})`);
@@ -117,7 +123,9 @@ export const bookmarkRoutes = new Hono<AppEnv>()
             ? [sql`${bookmarks.lastVisitedAt} desc nulls last`, desc(bookmarks.createdAt)]
           : q.sort === 'relevance' && rank
             ? [desc(rank), desc(bookmarks.createdAt)]
-            : [desc(bookmarks.createdAt)];
+            : q.trash
+              ? [desc(bookmarks.deletedAt)]
+              : [desc(bookmarks.createdAt)];
 
     const rows = await db
       .select({ ...bookmarkColumns, total: sql<number>`count(*) over()::int` })
@@ -140,7 +148,7 @@ export const bookmarkRoutes = new Hono<AppEnv>()
     const [row] = await db
       .select({ id: bookmarks.id })
       .from(bookmarks)
-      .where(and(eq(bookmarks.userId, userId), eq(bookmarks.url, url.toString())))
+      .where(and(eq(bookmarks.userId, userId), eq(bookmarks.url, url.toString()), isNull(bookmarks.deletedAt)))
       .limit(1);
     return c.json({ bookmark: row ? await getBookmarkDetail(userId, row.id) : null });
   })
@@ -178,11 +186,13 @@ export const bookmarkRoutes = new Hono<AppEnv>()
       if (body.folderId) await assertFolder(userId, body.folderId);
 
       const [dup] = await db
-        .select({ id: bookmarks.id })
+        .select({ id: bookmarks.id, deletedAt: bookmarks.deletedAt })
         .from(bookmarks)
         .where(and(eq(bookmarks.userId, userId), eq(bookmarks.url, url)))
         .limit(1);
-      if (dup) {
+      // Si estaba en la papelera, se descarta la copia vieja y se guarda de nuevo.
+      if (dup?.deletedAt) await db.delete(bookmarks).where(eq(bookmarks.id, dup.id));
+      else if (dup) {
         return c.json({ error: 'Esta página ya está guardada', bookmarkId: dup.id }, 409);
       }
 
@@ -262,14 +272,17 @@ export const bookmarkRoutes = new Hono<AppEnv>()
     },
   )
 
-  /** Mueve o archiva varios marcadores a la vez. */
+  /**
+   * Acciones sobre varios marcadores. `trash` los manda a la papelera, `restore` los saca
+   * y `delete` los borra definitivamente.
+   */
   .post(
     '/bulk',
     validate(
       'json',
       z.object({
         ids: z.array(z.uuid()).min(1).max(500),
-        action: z.enum(['move', 'archive', 'unarchive', 'delete']),
+        action: z.enum(['move', 'archive', 'unarchive', 'trash', 'restore', 'delete']),
         folderId: z.uuid().nullable().optional(),
       }),
     ),
@@ -284,6 +297,10 @@ export const bookmarkRoutes = new Hono<AppEnv>()
         await db.update(bookmarks).set({ archivedAt: new Date() }).where(mine);
       } else if (action === 'unarchive') {
         await db.update(bookmarks).set({ archivedAt: null }).where(mine);
+      } else if (action === 'trash') {
+        await db.update(bookmarks).set({ deletedAt: new Date() }).where(and(mine, isNull(bookmarks.deletedAt)));
+      } else if (action === 'restore') {
+        await db.update(bookmarks).set({ deletedAt: null }).where(mine);
       } else {
         await db.delete(bookmarks).where(mine);
       }
@@ -291,14 +308,24 @@ export const bookmarkRoutes = new Hono<AppEnv>()
     },
   )
 
-  .delete('/:id', idParam, async (c) => {
-    const userId = c.get('user').id;
-    const { id } = c.req.valid('param');
+  /** Vacía la papelera. */
+  .delete('/trash', async (c) => {
     const res = await db
       .delete(bookmarks)
-      .where(and(eq(bookmarks.id, id), eq(bookmarks.userId, userId)))
+      .where(and(eq(bookmarks.userId, c.get('user').id), isNotNull(bookmarks.deletedAt)))
       .returning({ id: bookmarks.id });
-    if (res.length === 0) throw new HTTPException(404, { message: 'Marcador no encontrado' });
+    return c.json({ deleted: res.length });
+  })
+
+  /** Manda el marcador a la papelera; si ya estaba en ella (o con ?permanent=true), lo borra del todo. */
+  .delete('/:id', idParam, validate('query', z.object({ permanent: z.enum(['true']).optional() })), async (c) => {
+    const userId = c.get('user').id;
+    const { id } = c.req.valid('param');
+    const mine = and(eq(bookmarks.id, id), eq(bookmarks.userId, userId));
+    const [row] = await db.select({ deletedAt: bookmarks.deletedAt }).from(bookmarks).where(mine);
+    if (!row) throw new HTTPException(404, { message: 'Marcador no encontrado' });
+    if (row.deletedAt || c.req.valid('query').permanent) await db.delete(bookmarks).where(mine);
+    else await db.update(bookmarks).set({ deletedAt: new Date() }).where(mine);
     return c.body(null, 204);
   })
 

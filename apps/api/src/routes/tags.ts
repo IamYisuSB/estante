@@ -24,7 +24,7 @@ export const tagRoutes = new Hono<AppEnv>()
       const userId = c.get('user').id;
       const { folderId } = c.req.valid('query');
 
-      const scope: SQL[] = [sql`${bookmarks.archivedAt} is null`];
+      const scope: SQL[] = [sql`${bookmarks.archivedAt} is null`, sql`${bookmarks.deletedAt} is null`];
       if (folderId === 'none') scope.push(sql`${bookmarks.folderId} is null`);
       else if (folderId) scope.push(sql`${bookmarks.folderId} in ${folderSubtree(userId, folderId)}`);
 

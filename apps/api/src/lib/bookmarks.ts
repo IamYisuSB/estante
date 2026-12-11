@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db, type Tx } from '../db/index.js';
 import { bookmarks, bookmarkTags, folders, highlights, tags } from '../db/schema.js';
@@ -68,6 +68,7 @@ export const bookmarkColumns = {
   imageUrl: bookmarks.imageUrl,
   note: bookmarks.note,
   archivedAt: bookmarks.archivedAt,
+  deletedAt: bookmarks.deletedAt,
   lastVisitedAt: bookmarks.lastVisitedAt,
   visitCount: bookmarks.visitCount,
   createdAt: bookmarks.createdAt,
@@ -166,7 +167,24 @@ export async function registerVisit(userId: string, where: { id: string } | { ur
         when ${bookmarks.lastVisitedAt} is null or ${bookmarks.lastVisitedAt} < now() - interval '5 minutes' then 1
         else 0 end`,
     })
-    .where(and(eq(bookmarks.userId, userId), 'id' in where ? eq(bookmarks.id, where.id) : eq(bookmarks.url, where.url)))
+    .where(
+      and(
+        eq(bookmarks.userId, userId),
+        isNull(bookmarks.deletedAt),
+        'id' in where ? eq(bookmarks.id, where.id) : eq(bookmarks.url, where.url),
+      ),
+    )
     .returning({ id: bookmarks.id, lastVisitedAt: bookmarks.lastVisitedAt, visitCount: bookmarks.visitCount });
   return row ?? null;
+}
+
+export const TRASH_DAYS = 30;
+
+/** Borra del todo lo que lleva más de TRASH_DAYS días en la papelera. */
+export async function purgeTrash() {
+  const res = await db
+    .delete(bookmarks)
+    .where(sql`${bookmarks.deletedAt} < now() - make_interval(days => ${TRASH_DAYS})`)
+    .returning({ id: bookmarks.id });
+  if (res.length) console.log(`Papelera: ${res.length} ${res.length === 1 ? "marcador borrado" : "marcadores borrados"} definitivamente`);
 }

@@ -46,6 +46,7 @@ export function useFolders() {
 export function toBookmarkQuery(view: ViewState): BookmarkQuery {
   const q: BookmarkQuery = { sort: view.sort ?? (view.q ? 'relevance' : 'recent') };
   if (view.folder === 'archived') q.archived = 'true';
+  else if (view.folder === 'trash') q.trash = true;
   else if (view.folder) q.folderId = view.folder;
   if (view.tag) q.tags = [view.tag];
   if (view.q) q.q = view.q;
@@ -63,7 +64,7 @@ export function useBookmarks(query: BookmarkQuery) {
 }
 
 export function useTags(folder?: string, enabled = true) {
-  const folderId = folder === 'archived' ? undefined : folder;
+  const folderId = folder === 'archived' || folder === 'trash' ? undefined : folder;
   return useQuery({ queryKey: ['tags', folderId ?? 'all'], queryFn: () => api.tags.list(folderId), enabled });
 }
 
