@@ -45,14 +45,28 @@ Actualizar: `docker compose pull && docker compose up -d` (las migraciones se ap
 - **Desde el código**: recurso *PostgreSQL* + aplicación con el **Dockerfile** de la raíz (puerto `3000`) y las
   variables `DATABASE_URL` y `NODE_ENV=production`.
 
-### Equipo y cuentas
+### Ajustes, equipo y seguridad
 
-- La primera cuenta (o la que crea el instalador) es **administradora**.
-- Cada persona tiene su **biblioteca privada**. Los administradores añaden gente, cambian roles,
-  restablecen contraseñas y borran cuentas desde el menú de su cuenta → **Equipo**.
-- `ALLOW_REGISTRATION=true` permite que cualquiera se registre desde la pantalla de inicio.
-- ¿Has perdido la contraseña de admin?
-  `docker compose exec app node dist/cli.js reset-password --email tu@correo.com`
+Todo está en el menú de tu cuenta → **Ajustes**:
+
+- **Perfil** y **Seguridad**: nombre, email, contraseña y **verificación en dos pasos** (TOTP: Google
+  Authenticator, Aegis, 1Password, Bitwarden…) con 10 códigos de recuperación. La pide también la extensión.
+- **Apariencia**: claro, oscuro o como el sistema.
+- *(admin)* **General**: nombre de la instancia, dirección pública (para los enlaces de los correos) y si el
+  registro está abierto. `ALLOW_REGISTRATION` solo da el valor inicial; después manda lo que pongas aquí.
+- *(admin)* **Correo**: servidor SMTP, con botón para mandar un correo de prueba. Activa «¿Olvidaste tu
+  contraseña?» y las invitaciones por correo.
+- *(admin)* **Equipo**: añadir gente (con contraseña o invitándola por correo), cambiar su email o su rol,
+  restablecer su contraseña, quitarle el doble factor si pierde el móvil y borrar cuentas.
+
+La primera cuenta (o la que crea el instalador) es administradora. Cada persona tiene su biblioteca privada.
+
+¿Sin acceso de administrador?
+
+```bash
+docker compose exec app node dist/cli.js reset-password --email tu@correo.com
+docker compose exec app node dist/cli.js disable-2fa --email tu@correo.com
+```
 
 ### Copias de seguridad
 
@@ -125,13 +139,23 @@ Los errores siempre son `{ "error": "mensaje" }`.
 |---|---|---|
 | GET | `/api/auth/status` | `{ registrationOpen }` |
 | POST | `/api/auth/register` | `{ email, name, password }` → `{ user, token }` |
-| POST | `/api/auth/login` | `{ email, password }` → `{ user, token }` (máx. 10 fallos / 15 min) |
+| POST | `/api/auth/login` | `{ email, password, code? }` → `{ user, token }`. Con doble factor y sin `code`: 401 `{ twoFactor: true }` (máx. 10 fallos / 15 min) |
 | POST | `/api/auth/logout` | Cierra la sesión actual |
 | GET | `/api/auth/me` | Usuario actual (`role`: `admin` o `member`) |
-| PATCH | `/api/auth/me` | `{ name?, currentPassword?, newPassword? }`. Cambiar la contraseña cierra tus otras sesiones |
+| PATCH | `/api/auth/me` | `{ name?, email?, currentPassword?, newPassword? }`. Email y contraseña piden la actual |
+| GET | `/api/auth/2fa` | `{ enabled, recoveryCodesLeft }` |
+| POST | `/api/auth/2fa/setup` | `{ password }` → `{ secret, uri, qr }` (QR en SVG) |
+| POST | `/api/auth/2fa/enable` | `{ code }` → `{ recoveryCodes }` |
+| POST | `/api/auth/2fa/disable` | `{ password, code }` |
+| POST | `/api/auth/2fa/recovery-codes` | `{ password }` → códigos nuevos |
+| POST | `/api/auth/forgot` | `{ email }` → manda un enlace (requiere correo configurado) |
+| GET/POST | `/api/auth/reset/:token`, `/api/auth/reset` | Comprobar el enlace / `{ token, password }` |
 | GET | `/api/admin/users` | *(admin)* Cuentas con su número de marcadores |
-| POST | `/api/admin/users` | *(admin)* `{ email, name, password, role }` |
-| PATCH | `/api/admin/users/:id` | *(admin)* `{ name?, role?, password? }`. Siempre queda al menos un admin |
+| POST | `/api/admin/users` | *(admin)* `{ email, name, role, password }` o `{ email, name, role, invite: true }` |
+| PATCH | `/api/admin/users/:id` | *(admin)* `{ name?, email?, role?, password? }`. Siempre queda al menos un admin |
+| DELETE | `/api/admin/users/:id/2fa` | *(admin)* Quita el doble factor de esa cuenta |
+| GET/PATCH | `/api/admin/settings` | *(admin)* `{ instanceName, publicUrl, registrationOpen, smtp }` |
+| POST | `/api/admin/settings/test-email` | *(admin)* `{ to?, smtp? }` manda un correo de prueba |
 | DELETE | `/api/admin/users/:id` | *(admin)* Borra la cuenta y toda su biblioteca (no la tuya) |
 | GET | `/api/folders` | Carpetas (lista plana con `parentId` y `count`) + `totals { all, unfiled, archived }` |
 | POST | `/api/folders` | `{ name, parentId?, icon? }`. Sin `parentId` = colección |

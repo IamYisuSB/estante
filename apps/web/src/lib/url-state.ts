@@ -13,9 +13,15 @@ export type ViewState = {
   view?: 'grid' | 'list';
   /** marcador abierto en el cajón */
   b?: string;
+  /** "settings" = página de ajustes */
+  page?: 'settings';
+  /** sección de ajustes */
+  section?: SettingsSection;
 };
 
-const KEYS = ['folder', 'tag', 'q', 'sort', 'view', 'b'] as const;
+export type SettingsSection = 'profile' | 'security' | 'appearance' | 'general' | 'email' | 'team';
+
+const KEYS = ['folder', 'tag', 'q', 'sort', 'view', 'b', 'page', 'section'] as const;
 const EVENT = 'estante:urlchange';
 
 function subscribe(cb: () => void) {

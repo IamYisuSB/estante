@@ -1,5 +1,5 @@
 import { getThemeMode, setThemeMode, subscribeTheme, type ThemeMode } from '@estante/shared/theme-mode';
-import { flattenTree, type FolderNode, type User } from '@estante/shared';
+import { ApiError, flattenTree, type FolderNode, type User } from '@estante/shared';
 import { DesktopIcon, GlobeSimpleIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
@@ -68,6 +68,8 @@ function Login() {
   const [draftServer, setDraftServer] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -76,12 +78,45 @@ function Login() {
     setBusy(true);
     setError('');
     try {
-      await login(draftServer ?? server, email, password);
+      await login(draftServer ?? server, email, password, needsCode ? code : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (err instanceof ApiError && (err.data as { twoFactor?: boolean })?.twoFactor) {
+        // Contraseña correcta; falta (o falla) el código del segundo factor.
+        if (needsCode) setError(err.message);
+        setNeedsCode(true);
+        setCode('');
+      } else setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  if (needsCode) {
+    return (
+      <form onSubmit={submit} className="space-y-3 p-4">
+        <Brand />
+        <p className="pt-1 text-[13px] leading-relaxed text-ink/60">
+          Escribe el código de 6 dígitos de tu app de autenticación (o uno de recuperación).
+        </p>
+        <input
+          className="input text-center font-mono text-base tracking-[.3em]"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          autoComplete="one-time-code"
+          placeholder="123456"
+          maxLength={20}
+          required
+          autoFocus
+        />
+        {error && <p className="text-[13px] text-danger">{error}</p>}
+        <button className="btn btn-primary h-9 w-full justify-center" disabled={busy}>
+          {busy ? 'Comprobando…' : 'Verificar'}
+        </button>
+        <button type="button" className="w-full text-center text-[12.5px] text-ink/55 hover:text-ink" onClick={() => (setNeedsCode(false), setError(''))}>
+          Volver
+        </button>
+      </form>
+    );
   }
 
   return (

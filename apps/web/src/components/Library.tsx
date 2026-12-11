@@ -35,6 +35,7 @@ import { Brand } from './Brand';
 import { SaveDialog } from './SaveDialog';
 import { SearchBox, type SearchPick } from './SearchBox';
 import { ThemeMenu } from './ThemeMenu';
+import { Settings } from './Settings';
 import { Sidebar } from './Sidebar';
 
 const SORTS: { value: NonNullable<ViewState['sort']>; label: string }[] = [
@@ -76,9 +77,10 @@ export function Library({ user }: { user: User }) {
         q={view.q}
         byId={byId}
         onPick={(p) => {
-          if (p.kind === 'search') setView({ q: p.q, folder: p.q ? undefined : view.folder, tag: undefined, b: undefined });
-          else if (p.kind === 'folder') setView({ folder: p.id, tag: undefined, q: undefined, b: undefined });
-          else if (p.kind === 'tag') setView({ tag: p.name, folder: undefined, q: undefined, b: undefined });
+          const leave = { page: undefined, section: undefined };
+          if (p.kind === 'search') setView({ ...leave, q: p.q, folder: p.q ? undefined : view.folder, tag: undefined, b: undefined });
+          else if (p.kind === 'folder') setView({ ...leave, folder: p.id, tag: undefined, q: undefined, b: undefined });
+          else if (p.kind === 'tag') setView({ ...leave, tag: p.name, folder: undefined, q: undefined, b: undefined });
           else setView({ b: p.id });
         }}
         onSave={() => setSaveOpen(true)}
@@ -89,10 +91,15 @@ export function Library({ user }: { user: User }) {
           roots={roots}
           byId={byId}
           totals={totals}
-          current={view.folder}
-          onSelect={(folder) => setView({ folder, tag: undefined, b: undefined })}
+          current={view.page ? 'settings' : view.folder}
+          onSelect={(folder) => setView({ folder, tag: undefined, b: undefined, page: undefined, section: undefined })}
+          onSettings={(section) => setView({ page: 'settings', section, b: undefined })}
         />
-        <Main view={view} setView={setView} roots={roots} byId={byId} onOpen={openBookmark} onSave={() => setSaveOpen(true)} />
+        {view.page === 'settings' ? (
+          <Settings user={user} section={view.section} onSection={(section) => setView({ section })} />
+        ) : (
+          <Main view={view} setView={setView} roots={roots} byId={byId} onOpen={openBookmark} onSave={() => setSaveOpen(true)} />
+        )}
       </div>
 
       <BookmarkDrawer id={view.b} roots={roots} byId={byId} onClose={closeDrawer} />

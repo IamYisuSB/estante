@@ -3,6 +3,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -30,8 +31,37 @@ export const users = pgTable('users', {
   passwordHash: text().notNull(),
   /** 'admin' gestiona las cuentas; 'member' solo usa su biblioteca. */
   role: text({ enum: ['admin', 'member'] }).notNull().default('member'),
+  /** Secreto TOTP (base32). Existe desde que empiezas a configurarlo; vale cuando totpEnabledAt no es null. */
+  totpSecret: text(),
+  totpEnabledAt: timestamp({ withTimezone: true }),
+  /** Último intervalo de 30 s usado, para que un mismo código no sirva dos veces. */
+  totpLastStep: integer(),
+  /** Códigos de recuperación (SHA-256); cada uno sirve una vez. */
+  recoveryCodes: text().array(),
   createdAt: createdAt(),
 });
+
+/** Ajustes de la instancia (clave → valor JSON). Los gestiona un administrador. */
+export const settings = pgTable('settings', {
+  key: text().primaryKey(),
+  value: jsonb().notNull(),
+  updatedAt: updatedAt(),
+});
+
+/** Enlaces de un solo uso para elegir contraseña (olvido o invitación). El id es el SHA-256 del token. */
+export const passwordTokens = pgTable(
+  'password_tokens',
+  {
+    id: text().primaryKey(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text({ enum: ['reset', 'invite'] }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.userId)],
+);
 
 /** Sesiones de la web (cookie) y de la extensión (bearer). El id es el SHA-256 del token. */
 export const sessions = pgTable(

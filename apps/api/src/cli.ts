@@ -3,6 +3,7 @@
  *
  *   docker compose exec app node dist/cli.js create-admin --email tu@correo.com --name "Tu nombre"
  *   docker compose exec app node dist/cli.js reset-password --email tu@correo.com
+ *   docker compose exec app node dist/cli.js disable-2fa --email tu@correo.com
  *
  * La contraseña se lee de la variable ESTANTE_PASSWORD o, si no está, de la entrada estándar.
  */
@@ -35,12 +36,26 @@ async function readPassword() {
 }
 
 async function main() {
-  if (command !== 'create-admin' && command !== 'reset-password') {
-    console.log('Uso:\n  node dist/cli.js create-admin --email <email> [--name <nombre>]\n  node dist/cli.js reset-password --email <email>');
+  if (command !== 'create-admin' && command !== 'reset-password' && command !== 'disable-2fa') {
+    console.log(
+      'Uso:\n  node dist/cli.js create-admin --email <email> [--name <nombre>]\n  node dist/cli.js reset-password --email <email>\n  node dist/cli.js disable-2fa --email <email>',
+    );
     process.exit(command ? 1 : 0);
   }
   const email = flag('email')?.trim().toLowerCase();
   if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) fail('Falta --email o no es válido');
+
+  if (command === 'disable-2fa') {
+    await runMigrations();
+    const res = await db
+      .update(users)
+      .set({ totpSecret: null, totpEnabledAt: null, totpLastStep: null, recoveryCodes: null })
+      .where(eq(users.email, email))
+      .returning({ id: users.id });
+    if (!res.length) fail(`No existe ninguna cuenta con ${email}`);
+    console.log(`Doble factor desactivado para ${email}.`);
+    return;
+  }
   const password = await readPassword();
   if (password.length < 8) fail('La contraseña debe tener al menos 8 caracteres');
 

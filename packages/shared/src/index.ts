@@ -1,9 +1,30 @@
 // Tipos y cliente de la API de Estante, compartidos por la web y la extensión.
 
 export type Role = 'admin' | 'member';
-export type User = { id: string; email: string; name: string; role: Role };
+export type User = { id: string; email: string; name: string; role: Role; twoFactor: boolean };
 /** Usuario visto desde la gestión del equipo (solo administradores). */
 export type TeamMember = User & { createdAt: string; bookmarks: number };
+
+export type AuthStatus = { registrationOpen: boolean; instanceName: string; mailEnabled: boolean };
+
+export type SmtpSettings = {
+  host: string;
+  port: number;
+  /** true = TLS directo (465); false = STARTTLS (587) */
+  secure: boolean;
+  user: string;
+  /** Al leer siempre llega vacía; al guardar, vacía = mantener la que había. */
+  pass: string;
+  from: string;
+};
+
+/** Ajustes de la instancia (solo administradores). */
+export type AppSettings = {
+  instanceName: string;
+  publicUrl: string;
+  registrationOpen: boolean;
+  smtp: (SmtpSettings & { hasPassword: boolean }) | null;
+};
 
 export type Folder = {
   id: string;
@@ -139,23 +160,43 @@ export function createApi(opts: ApiOptions = {}) {
 
   return {
     auth: {
-      status: () => request<{ registrationOpen: boolean }>('GET', '/auth/status'),
+      status: () => request<AuthStatus>('GET', '/auth/status'),
       me: () => request<{ user: User }>('GET', '/auth/me'),
-      login: (email: string, password: string) =>
-        request<{ user: User; token: string }>('POST', '/auth/login', { email, password }),
+      /** Con doble factor activo y sin `code`, falla con ApiError 401 y `data.twoFactor = true`. */
+      login: (email: string, password: string, code?: string) =>
+        request<{ user: User; token: string }>('POST', '/auth/login', { email, password, code: code || undefined }),
       register: (email: string, name: string, password: string) =>
         request<{ user: User; token: string }>('POST', '/auth/register', { email, name, password }),
       logout: () => request<void>('POST', '/auth/logout'),
-      updateMe: (data: { name?: string; currentPassword?: string; newPassword?: string }) =>
+      updateMe: (data: { name?: string; email?: string; currentPassword?: string; newPassword?: string }) =>
         request<{ user: User }>('PATCH', '/auth/me', data),
+      forgot: (email: string) => request<void>('POST', '/auth/forgot', { email }),
+      checkReset: (token: string) =>
+        request<{ email: string; name: string; kind: 'reset' | 'invite' }>('GET', `/auth/reset/${encodeURIComponent(token)}`),
+      reset: (token: string, password: string) => request<{ email: string }>('POST', '/auth/reset', { token, password }),
+      twoFactor: {
+        status: () => request<{ enabled: boolean; recoveryCodesLeft: number }>('GET', '/auth/2fa'),
+        setup: (password: string) => request<{ secret: string; uri: string; qr: string }>('POST', '/auth/2fa/setup', { password }),
+        enable: (code: string) => request<{ recoveryCodes: string[] }>('POST', '/auth/2fa/enable', { code }),
+        disable: (password: string, code: string) => request<void>('POST', '/auth/2fa/disable', { password, code }),
+        recoveryCodes: (password: string) =>
+          request<{ recoveryCodes: string[] }>('POST', '/auth/2fa/recovery-codes', { password }),
+      },
     },
     admin: {
       users: () => request<{ users: TeamMember[] }>('GET', '/admin/users'),
-      createUser: (data: { email: string; name: string; password: string; role: Role }) =>
-        request<{ user: TeamMember }>('POST', '/admin/users', data),
-      updateUser: (id: string, data: { name?: string; role?: Role; password?: string }) =>
+      /** Con `invite: true` no hace falta contraseña: le llega un correo para elegirla. */
+      createUser: (data: { email: string; name: string; password?: string; role: Role; invite?: boolean }) =>
+        request<{ user: TeamMember; invited: boolean }>('POST', '/admin/users', data),
+      updateUser: (id: string, data: { name?: string; email?: string; role?: Role; password?: string }) =>
         request<{ user: TeamMember }>('PATCH', `/admin/users/${id}`, data),
+      resetTwoFactor: (id: string) => request<void>('DELETE', `/admin/users/${id}/2fa`),
       removeUser: (id: string) => request<void>('DELETE', `/admin/users/${id}`),
+      settings: () => request<{ settings: AppSettings }>('GET', '/admin/settings'),
+      updateSettings: (data: Partial<Omit<AppSettings, 'smtp'>> & { smtp?: SmtpSettings | null }) =>
+        request<{ settings: AppSettings }>('PATCH', '/admin/settings', data),
+      testEmail: (data: { to?: string; smtp?: SmtpSettings }) =>
+        request<{ to: string }>('POST', '/admin/settings/test-email', data),
     },
     folders: {
       list: () => request<{ folders: Folder[]; totals: FolderTotals }>('GET', '/folders'),

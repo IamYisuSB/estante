@@ -1,43 +1,124 @@
+import { ApiError } from '@estante/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, queryClient } from '../lib/api';
 import { Brand } from './Brand';
 
+type Mode = 'login' | 'code' | 'register' | 'forgot' | 'forgot-sent';
+
+/** Token de un enlace "elegir contraseña" (?reset=…), si lo hay en la URL. */
+export const resetTokenInUrl = () => new URLSearchParams(location.search).get('reset');
+
+function Card({ title, children, onSubmit }: { title: string; children: ReactNode; onSubmit: (e: FormEvent) => void }) {
+  return (
+    <div className="grid min-h-full place-items-center bg-sunk px-4">
+      <form onSubmit={onSubmit} className="paper w-full max-w-sm rounded-md border border-ink/15 p-7 shadow-[3px_3px_0_rgba(10,10,10,.08)]">
+        <Brand size="lg" />
+        <h1 className="mt-6 font-serif text-xl">{title}</h1>
+        {children}
+      </form>
+    </div>
+  );
+}
+
+const linkClass = 'font-medium text-ink underline decoration-accent decoration-2 underline-offset-2';
+
 export function Login() {
   const status = useQuery({ queryKey: ['auth-status'], queryFn: api.auth.status });
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState(() => sessionStorage.getItem('estante:login-notice') ?? '');
   const [busy, setBusy] = useState(false);
 
-  const register = mode === 'register';
+  const go = (m: Mode) => {
+    setMode(m);
+    setError('');
+    setNotice('');
+    sessionStorage.removeItem('estante:login-notice');
+  };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      const { user } = register
-        ? await api.auth.register(email, name, password)
-        : await api.auth.login(email, password);
+      if (mode === 'forgot') {
+        await api.auth.forgot(email);
+        go('forgot-sent');
+        return;
+      }
+      const { user } =
+        mode === 'register'
+          ? await api.auth.register(email, name, password)
+          : await api.auth.login(email, password, mode === 'code' ? code : undefined);
+      sessionStorage.removeItem('estante:login-notice');
       queryClient.setQueryData(['me'], user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (err instanceof ApiError && (err.data as { twoFactor?: boolean })?.twoFactor) {
+        // Contraseña correcta: falta (o falla) el código del segundo factor.
+        if (mode === 'code') setError(err.message);
+        setMode('code');
+        setCode('');
+      } else setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <div className="grid min-h-full place-items-center bg-sunk px-4">
-      <form onSubmit={submit} className="paper w-full max-w-sm rounded-md border border-ink/15 p-7 shadow-[3px_3px_0_rgba(10,10,10,.08)]">
-        <Brand size="lg" />
-        <h1 className="mt-6 font-serif text-xl">{register ? 'Crea tu cuenta' : 'Entra en tu biblioteca'}</h1>
+  const appName = status.data?.instanceName ?? 'Estante';
 
+  if (mode === 'forgot-sent') {
+    return (
+      <Card title="Revisa tu correo" onSubmit={(e) => (e.preventDefault(), go('login'))}>
+        <p className="mt-3 text-[13.5px] leading-relaxed text-ink/70">
+          Si <b>{email}</b> tiene cuenta, te llegará un enlace para elegir una contraseña nueva. Caduca en una hora.
+        </p>
+        <button className="btn mt-5 h-9 w-full justify-center">Volver a entrar</button>
+      </Card>
+    );
+  }
+
+  const title =
+    mode === 'register'
+      ? 'Crea tu cuenta'
+      : mode === 'forgot'
+        ? '¿Olvidaste tu contraseña?'
+        : mode === 'code'
+          ? 'Verificación en dos pasos'
+          : `Entra en ${appName === 'Estante' ? 'tu biblioteca' : appName}`;
+
+  return (
+    <Card title={title} onSubmit={submit}>
+      {notice && <p className="mt-3 rounded bg-ok/10 px-3 py-2 text-[13px] text-ok">{notice}</p>}
+
+      {mode === 'code' ? (
         <div className="mt-5 space-y-3.5">
-          {register && (
+          <p className="text-[13.5px] leading-relaxed text-ink/65">
+            Escribe el código de 6 dígitos de tu app de autenticación. Si no tienes el móvil, usa uno de tus códigos de
+            recuperación.
+          </p>
+          <input
+            className="input text-center font-mono text-lg tracking-[.3em]"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            inputMode="text"
+            autoComplete="one-time-code"
+            placeholder="123456"
+            maxLength={20}
+            required
+            autoFocus
+          />
+        </div>
+      ) : (
+        <div className="mt-5 space-y-3.5">
+          {mode === 'forgot' && (
+            <p className="text-[13.5px] leading-relaxed text-ink/65">Te mandaremos un enlace para elegir una contraseña nueva.</p>
+          )}
+          {mode === 'register' && (
             <div>
               <label className="label" htmlFor="name">Nombre</label>
               <input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
@@ -53,46 +134,149 @@ export function Login() {
               onChange={(e) => setEmail(e.target.value)}
               autoComplete="email"
               required
-              autoFocus={!register}
+              autoFocus={mode !== 'register'}
             />
           </div>
-          <div>
-            <label className="label" htmlFor="password">Contraseña</label>
-            <input
-              id="password"
-              type="password"
-              className="input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={register ? 'new-password' : 'current-password'}
-              minLength={register ? 8 : undefined}
-              required
-            />
-          </div>
+          {mode !== 'forgot' && (
+            <div>
+              <div className="flex items-baseline justify-between">
+                <label className="label" htmlFor="password">Contraseña</label>
+                {mode === 'login' && status.data?.mailEnabled && (
+                  <button type="button" className="mb-1.5 text-xs text-ink/55 hover:text-ink hover:underline" onClick={() => go('forgot')}>
+                    ¿La has olvidado?
+                  </button>
+                )}
+              </div>
+              <input
+                id="password"
+                type="password"
+                className="input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                minLength={mode === 'register' ? 8 : undefined}
+                required
+              />
+            </div>
+          )}
         </div>
+      )}
 
-        {error && <p className="mt-3.5 text-[13px] text-danger">{error}</p>}
+      {error && <p className="mt-3.5 text-[13px] text-danger">{error}</p>}
 
-        <button className="btn btn-primary mt-5 h-9 w-full justify-center" disabled={busy}>
-          {busy ? 'Un momento…' : register ? 'Crear cuenta' : 'Entrar'}
-        </button>
+      <button className="btn btn-primary mt-5 h-9 w-full justify-center" disabled={busy}>
+        {busy
+          ? 'Un momento…'
+          : mode === 'register'
+            ? 'Crear cuenta'
+            : mode === 'forgot'
+              ? 'Enviar enlace'
+              : mode === 'code'
+                ? 'Verificar'
+                : 'Entrar'}
+      </button>
 
-        {status.data?.registrationOpen && (
-          <p className="mt-4 text-center text-[13px] text-ink/55">
-            {register ? '¿Ya tienes cuenta? ' : '¿Primera vez? '}
-            <button
-              type="button"
-              className="font-medium text-ink underline decoration-accent decoration-2 underline-offset-2"
-              onClick={() => {
-                setMode(register ? 'login' : 'register');
-                setError('');
-              }}
-            >
-              {register ? 'Entrar' : 'Crear cuenta'}
-            </button>
-          </p>
-        )}
-      </form>
-    </div>
+      {(mode === 'code' || mode === 'forgot') && (
+        <p className="mt-4 text-center text-[13px] text-ink/55">
+          <button type="button" className={linkClass} onClick={() => go('login')}>
+            Volver
+          </button>
+        </p>
+      )}
+
+      {(mode === 'login' || mode === 'register') && status.data?.registrationOpen && (
+        <p className="mt-4 text-center text-[13px] text-ink/55">
+          {mode === 'register' ? '¿Ya tienes cuenta? ' : '¿Primera vez? '}
+          <button type="button" className={linkClass} onClick={() => go(mode === 'register' ? 'login' : 'register')}>
+            {mode === 'register' ? 'Entrar' : 'Crear cuenta'}
+          </button>
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/** Pantalla del enlace del correo: elegir contraseña (olvido o invitación). */
+export function ResetPassword({ token }: { token: string }) {
+  const check = useQuery({ queryKey: ['reset', token], queryFn: () => api.auth.checkReset(token), retry: false });
+  const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const leave = (notice?: string) => {
+    if (notice) sessionStorage.setItem('estante:login-notice', notice);
+    history.replaceState(null, '', location.pathname);
+    location.reload();
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password !== repeat) return setError('Las contraseñas no coinciden');
+    setBusy(true);
+    setError('');
+    try {
+      await api.auth.reset(token, password);
+      // Si había otra sesión abierta en este navegador, se cierra: entra con la cuenta del enlace.
+      await api.auth.logout().catch(() => {});
+      leave('Contraseña guardada. Ya puedes entrar con ella.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
+  if (check.isPending) return null;
+  if (check.isError) {
+    return (
+      <Card title="Enlace no válido" onSubmit={(e) => (e.preventDefault(), leave())}>
+        <p className="mt-3 text-[13.5px] leading-relaxed text-ink/70">
+          Este enlace ha caducado o ya se ha usado. Pide otro desde «¿La has olvidado?» o a quien te invitó.
+        </p>
+        <button className="btn mt-5 h-9 w-full justify-center">Ir a la entrada</button>
+      </Card>
+    );
+  }
+
+  const invite = check.data.kind === 'invite';
+  return (
+    <Card title={invite ? `Hola, ${check.data.name}` : 'Elige una contraseña nueva'} onSubmit={submit}>
+      <p className="mt-3 text-[13.5px] leading-relaxed text-ink/65">
+        {invite ? 'Elige tu contraseña para empezar. ' : ''}Entrarás con <b>{check.data.email}</b>.
+      </p>
+      <div className="mt-5 space-y-3.5">
+        <div>
+          <label className="label" htmlFor="new-password">Contraseña (mín. 8 caracteres)</label>
+          <input
+            id="new-password"
+            type="password"
+            className="input"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            required
+            autoFocus
+          />
+        </div>
+        <div>
+          <label className="label" htmlFor="repeat-password">Repítela</label>
+          <input
+            id="repeat-password"
+            type="password"
+            className="input"
+            value={repeat}
+            onChange={(e) => setRepeat(e.target.value)}
+            autoComplete="new-password"
+            minLength={8}
+            required
+          />
+        </div>
+      </div>
+      {error && <p className="mt-3.5 text-[13px] text-danger">{error}</p>}
+      <button className="btn btn-primary mt-5 h-9 w-full justify-center" disabled={busy}>
+        {busy ? 'Guardando…' : 'Guardar contraseña'}
+      </button>
+    </Card>
   );
 }

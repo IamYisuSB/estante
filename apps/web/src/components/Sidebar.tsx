@@ -13,7 +13,8 @@ import {
   SignOutIcon,
   TrashIcon,
   TrayIcon,
-  UserCircleIcon,
+  GearSixIcon,
+  ShieldCheckIcon,
   UsersThreeIcon,
 } from "@phosphor-icons/react";
 import * as Menu from "@radix-ui/react-dropdown-menu";
@@ -23,7 +24,7 @@ import { initials } from "../lib/format";
 import { invalidateLibrary } from "../lib/queries";
 import { toast } from "../lib/toast";
 import { trashBookmarks } from "../lib/actions";
-import { AccountDialog, TeamDialog } from "./Team";
+import type { SettingsSection } from "../lib/url-state";
 import { ConfirmDialog, PromptDialog } from "./ui";
 
 export const DRAG_TYPE = "application/x-estante-bookmark";
@@ -40,12 +41,14 @@ type Dialog =
 
 export function Sidebar({
   user,
+  onSettings,
   roots,
   byId,
   totals,
   current,
   onSelect,
 }: {
+  onSettings: (section?: SettingsSection) => void;
   user: User;
   roots: FolderNode[];
   byId: Map<string, FolderNode>;
@@ -203,7 +206,7 @@ export function Sidebar({
         />
       </nav>
 
-      <Account user={user} />
+      <Account user={user} onSettings={onSettings} />
 
       <PromptDialog
         open={dialog?.kind === "create"}
@@ -418,22 +421,15 @@ function FolderMenu({
   );
 }
 
-function Account({ user }: { user: User }) {
-  const [dialog, setDialog] = useState<"account" | "team" | null>(null);
+function Account({
+  user,
+  onSettings,
+}: {
+  user: User;
+  onSettings: (section?: SettingsSection) => void;
+}) {
   return (
     <>
-      <AccountDialog
-        user={user}
-        open={dialog === "account"}
-        onOpenChange={(o) => setDialog(o ? "account" : null)}
-      />
-      {user.role === "admin" && (
-        <TeamDialog
-          me={user}
-          open={dialog === "team"}
-          onOpenChange={(o) => setDialog(o ? "team" : null)}
-        />
-      )}
       <Menu.Root modal={false}>
         <Menu.Trigger className="flex h-14 items-center gap-[9px] border-t border-ink/10 px-4 text-left outline-none hover:bg-ink/[.02]">
           <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-night text-[11px] font-semibold text-accent dark:ring-1 dark:ring-ink/25">
@@ -454,17 +450,17 @@ function Account({ user }: { user: User }) {
             sideOffset={6}
             className="menu"
           >
+            <Menu.Item className="menu-item" onSelect={() => onSettings()}>
+              <GearSixIcon size={14} /> Ajustes
+            </Menu.Item>
             <Menu.Item
               className="menu-item"
-              onSelect={() => setDialog("account")}
+              onSelect={() => onSettings("security")}
             >
-              <UserCircleIcon size={14} /> Mi cuenta
+              <ShieldCheckIcon size={14} /> Seguridad
             </Menu.Item>
             {user.role === "admin" && (
-              <Menu.Item
-                className="menu-item"
-                onSelect={() => setDialog("team")}
-              >
+              <Menu.Item className="menu-item" onSelect={() => onSettings("team")}>
                 <UsersThreeIcon size={14} /> Equipo
               </Menu.Item>
             )}

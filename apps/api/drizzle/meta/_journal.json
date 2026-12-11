@@ -29,6 +29,13 @@
       "when": 1797029460526,
       "tag": "0003_trash",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797030184023,
+      "tag": "0004_settings_2fa",
+      "breakpoints": true
     }
   ]
 }

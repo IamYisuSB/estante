@@ -27,11 +27,12 @@ export async function getApi() {
   });
 }
 
-export async function login(server: string, email: string, password: string) {
+/** Si la cuenta tiene doble factor y falta `code`, lanza ApiError con `data.twoFactor = true`. */
+export async function login(server: string, email: string, password: string, code?: string) {
   const baseUrl = normalizeServer(server);
   const api = createApi({ baseUrl });
   try {
-    const { user, token } = await api.auth.login(email, password);
+    const { user, token } = await api.auth.login(email, password, code);
     await Promise.all([serverItem.setValue(baseUrl), tokenItem.setValue(token), userItem.setValue(user)]);
     return user;
   } catch (err) {

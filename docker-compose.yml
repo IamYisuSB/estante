@@ -18,8 +18,7 @@ services:
     environment:
       DATABASE_URL: postgres://estante:${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}@db:5432/estante
       NODE_ENV: production
-      # Con "true" cualquiera puede crearse cuenta desde la pantalla de inicio.
-      # Si no, solo los administradores añaden gente (menú de tu cuenta → Equipo).
+      # Valor inicial de «Cualquiera puede crearse una cuenta». Después se cambia en Ajustes → General.
       ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
     ports:
       # Quita esta sección si usas un proxy en la misma red (Coolify, Traefik, Caddy…).

@@ -1,12 +1,12 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { and, eq, gt, ne } from 'drizzle-orm';
+import { and, eq, gt, ne, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import { db } from '../db/index.js';
-import { sessions, users } from '../db/schema.js';
+import { passwordTokens, sessions, users } from '../db/schema.js';
 import { isProd } from '../env.js';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -15,7 +15,7 @@ export const SESSION_COOKIE = 'estante_session';
 const SESSION_DAYS = 90;
 
 export type Role = 'admin' | 'member';
-export type AuthUser = { id: string; email: string; name: string; role: Role };
+export type AuthUser = { id: string; email: string; name: string; role: Role; twoFactor: boolean };
 export type AppEnv = { Variables: { user: AuthUser; sessionId: string } };
 
 // ── Contraseñas ────────────────────────────────────────────────────────────
@@ -75,7 +75,13 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
 
   const id = hashToken(token);
   const [row] = await db
-    .select({ id: users.id, email: users.email, name: users.name, role: users.role })
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: users.role,
+      twoFactor: sql<boolean>`${users.totpEnabledAt} is not null`,
+    })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
@@ -98,6 +104,37 @@ export async function destroyUserSessions(userId: string, exceptSessionId?: stri
   await db
     .delete(sessions)
     .where(exceptSessionId ? and(eq(sessions.userId, userId), ne(sessions.id, exceptSessionId)) : eq(sessions.userId, userId));
+}
+
+// ── Enlaces para elegir contraseña (olvido / invitación) ──────────────────
+
+export async function createPasswordToken(userId: string, kind: 'reset' | 'invite') {
+  const token = randomBytes(32).toString('base64url');
+  const hours = kind === 'invite' ? 7 * 24 : 1;
+  // Solo vale el último enlace de cada usuario.
+  await db.delete(passwordTokens).where(eq(passwordTokens.userId, userId));
+  await db.insert(passwordTokens).values({
+    id: hashToken(token),
+    userId,
+    kind,
+    expiresAt: new Date(Date.now() + hours * 60 * 60 * 1000),
+  });
+  return token;
+}
+
+/** Datos del enlace si sigue valiendo (no lo gasta). */
+export async function findPasswordToken(token: string) {
+  const [row] = await db
+    .select({ userId: passwordTokens.userId, kind: passwordTokens.kind, email: users.email, name: users.name })
+    .from(passwordTokens)
+    .innerJoin(users, eq(users.id, passwordTokens.userId))
+    .where(and(eq(passwordTokens.id, hashToken(token)), gt(passwordTokens.expiresAt, new Date())))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function deletePasswordTokens(userId: string) {
+  await db.delete(passwordTokens).where(eq(passwordTokens.userId, userId));
 }
 
 // ── Límite de intentos de login (en memoria, suficiente para una instancia) ──
