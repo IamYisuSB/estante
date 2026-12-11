@@ -62,9 +62,9 @@ export function useBookmarks(query: BookmarkQuery) {
   });
 }
 
-export function useTags(folder?: string) {
+export function useTags(folder?: string, enabled = true) {
   const folderId = folder === 'archived' ? undefined : folder;
-  return useQuery({ queryKey: ['tags', folderId ?? 'all'], queryFn: () => api.tags.list(folderId) });
+  return useQuery({ queryKey: ['tags', folderId ?? 'all'], queryFn: () => api.tags.list(folderId), enabled });
 }
 
 export function useBookmark(id?: string) {

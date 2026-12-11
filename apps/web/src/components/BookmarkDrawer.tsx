@@ -177,7 +177,7 @@ function DrawerBody({
             </div>
           </Prop>
           <Prop label="Etiquetas">
-            <TagEditor tags={b.tags} onChange={(tags) => save({ id: b.id, tags })} />
+            <TagEditor tags={b.tags} folderId={b.folderId} onChange={(tags) => save({ id: b.id, tags })} />
           </Prop>
           <Prop label="Guardado">{formatDateTime(b.createdAt)}</Prop>
           <Prop label="Última visita">
@@ -283,7 +283,15 @@ function EditableTitle({ value, onSave }: { value: string; onSave: (v: string) =
   );
 }
 
-function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => Promise<unknown> }) {
+function TagEditor({
+  tags,
+  folderId,
+  onChange,
+}: {
+  tags: string[];
+  folderId: string | null;
+  onChange: (tags: string[]) => Promise<unknown>;
+}) {
   const [adding, setAdding] = useState(false);
   const add = (name: string | null) => {
     if (name && !tags.includes(name)) onChange([...tags, name]).catch(() => {});
@@ -301,6 +309,7 @@ function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string
       ))}
       {adding ? (
         <TagCombo
+          folderId={folderId}
           autoFocus
           exclude={tags}
           placeholder="etiqueta…"

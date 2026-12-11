@@ -85,7 +85,7 @@ export function SaveDialog({
 
         <div>
           <label className="label" htmlFor="save-tags">Etiquetas</label>
-          <TagInput id="save-tags" value={tags} onChange={setTags} />
+          <TagInput id="save-tags" value={tags} onChange={setTags} folderId={folderId} folderName={folder?.name} />
         </div>
 
         <div>

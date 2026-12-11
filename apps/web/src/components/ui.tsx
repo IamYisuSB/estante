@@ -204,6 +204,7 @@ export function FolderPicker({
  * Si lo escrito coincide con una existente salvo tildes/mayúsculas, usa la existente.
  */
 export function TagCombo({
+  folderId,
   exclude,
   onPick,
   onEscape,
@@ -214,6 +215,8 @@ export function TagCombo({
   id,
   className = '',
 }: {
+  /** Carpeta elegida: sus etiquetas salen primero en las sugerencias. */
+  folderId?: string | null;
   exclude: string[];
   onPick: (name: string) => void;
   onEscape?: () => void;
@@ -226,12 +229,18 @@ export function TagCombo({
   className?: string;
 }) {
   const all = useTags().data?.tags ?? [];
+  const inFolder = useTags(folderId ?? undefined, !!folderId).data?.tags ?? [];
   const [draft, setDraft] = useState('');
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
 
   const key = tagKey(draft);
-  const suggestions = suggestTags(all, draft, exclude);
+  // Primero las de la carpeta elegida, luego el resto.
+  const fromFolder = folderId ? suggestTags(inFolder, draft, exclude) : [];
+  const suggestions = [
+    ...fromFolder,
+    ...suggestTags(all, draft, [...exclude, ...fromFolder.map((t) => t.name)]),
+  ].slice(0, 7);
   const exact = key ? all.find((t) => tagKey(t.name) === key) : undefined;
   // Opciones: sugerencias + "Crear «x»" si no existe ninguna igual.
   const options: { name: string; count?: number; isNew?: boolean }[] = [...suggestions];
@@ -332,28 +341,61 @@ export function TagCombo({
   );
 }
 
-/** Campo de etiquetas con chips (diálogo "Guardar enlace"). */
-export function TagInput({ value, onChange, id }: { value: string[]; onChange: (tags: string[]) => void; id?: string }) {
+/** Campo de etiquetas con chips (diálogo "Guardar enlace") y sugerencias de la carpeta elegida. */
+export function TagInput({
+  value,
+  onChange,
+  id,
+  folderId,
+  folderName,
+}: {
+  value: string[];
+  onChange: (tags: string[]) => void;
+  id?: string;
+  folderId?: string | null;
+  folderName?: string;
+}) {
   const add = (name: string | null) => name && !value.includes(name) && onChange([...value, name]);
+  const folderTags = useTags(folderId ?? undefined, !!folderId).data?.tags ?? [];
+  const chips = folderTags.filter((t) => t.count > 0 && !value.includes(t.name)).slice(0, 6);
+
   return (
-    <div className="input flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1.5">
-      {value.map((t) => (
-        <span key={t} className="tag bg-white">
-          {t}
-          <button type="button" aria-label={`Quitar ${t}`} onClick={() => onChange(value.filter((x) => x !== t))}>
-            <XIcon size={10} />
-          </button>
-        </span>
-      ))}
-      <TagCombo
-        id={id}
-        className="min-w-24 flex-1"
-        exclude={value}
-        placeholder={value.length ? '' : 'tipografía, ui-kit…'}
-        onPick={add}
-        onBlur={add}
-        onBackspaceEmpty={() => value.length && onChange(value.slice(0, -1))}
-      />
-    </div>
+    <>
+      <div className="input flex h-auto min-h-9 flex-wrap items-center gap-1.5 py-1.5">
+        {value.map((t) => (
+          <span key={t} className="tag bg-white">
+            {t}
+            <button type="button" aria-label={`Quitar ${t}`} onClick={() => onChange(value.filter((x) => x !== t))}>
+              <XIcon size={10} />
+            </button>
+          </span>
+        ))}
+        <TagCombo
+          id={id}
+          folderId={folderId}
+          className="min-w-24 flex-1"
+          exclude={value}
+          placeholder={value.length ? '' : 'tipografía, ui-kit…'}
+          onPick={add}
+          onBlur={add}
+          onBackspaceEmpty={() => value.length && onChange(value.slice(0, -1))}
+        />
+      </div>
+      {chips.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-ink/45">{folderName ? `En ${folderName}:` : 'Sugeridas:'}</span>
+          {chips.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className="inline-flex h-6 items-center gap-1 rounded-[3px] border border-dashed border-ink/25 px-2 text-xs text-ink/60 hover:border-ink/50 hover:text-ink"
+              onClick={() => add(t.name)}
+            >
+              <PlusIcon size={10} /> {t.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
