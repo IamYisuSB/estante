@@ -1,6 +1,52 @@
-# Estante
+<p align="center">
+  <img src="apps/extension/public/icon/128.png" width="88" alt="Icono de Estante">
+</p>
 
-Gestor de marcadores personal: extensión (Chrome, Edge, Firefox) + panel web, con una API común.
+<h1 align="center">Estante</h1>
+
+<p align="center">
+  Gestor de marcadores autoalojado: guarda páginas desde el navegador y ordénalas por carpetas y etiquetas.<br>
+  Extensión para Chrome, Edge y Firefox + panel web, en tu propio servidor.
+</p>
+
+<p align="center">
+  <a href="https://github.com/IamYisuSB/estante/actions/workflows/release.yml"><img alt="Publicar" src="https://github.com/IamYisuSB/estante/actions/workflows/release.yml/badge.svg"></a>
+  <a href="https://github.com/IamYisuSB/estante/pkgs/container/estante"><img alt="Imagen Docker" src="https://img.shields.io/badge/ghcr.io-iamyisusb%2Festante-2496ED?logo=docker&logoColor=white"></a>
+</p>
+
+<p align="center">
+  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white"> <img alt="React 19" src="https://img.shields.io/badge/React%2019-149ECA?logo=react&logoColor=white"> <img alt="Hono" src="https://img.shields.io/badge/Hono-E36002?logo=hono&logoColor=white"> <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white"> <img alt="Drizzle ORM" src="https://img.shields.io/badge/Drizzle%20ORM-C5F74F?logo=drizzle&logoColor=black"> <img alt="Tailwind CSS" src="https://img.shields.io/badge/Tailwind%20CSS-06B6D4?logo=tailwindcss&logoColor=white"> <img alt="WXT" src="https://img.shields.io/badge/WXT-67A72F?logo=wxt&logoColor=white"> <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
+</p>
+
+<p align="center">
+  <img alt="Chrome" src="https://img.shields.io/badge/Chrome-4285F4?logo=googlechrome&logoColor=white"> <img alt="Edge" src="https://img.shields.io/badge/Edge-0078D7?logo=microsoftedge&logoColor=white"> <img alt="Firefox" src="https://img.shields.io/badge/Firefox-FF7139?logo=firefoxbrowser&logoColor=white">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/biblioteca.png" alt="Biblioteca de Estante con carpetas, etiquetas y vista en cuadrícula">
+</p>
+
+## Qué hace
+
+- **Guarda en un clic** desde la extensión (popup, panel lateral, clic derecho o `Alt+Shift+E`), con carpeta, etiquetas, nota y texto resaltado. Título, descripción, icono e imagen se rellenan solos.
+- **Ordena** en colecciones y subcarpetas, con arrastrar y soltar, etiquetas sugeridas según la carpeta y archivo.
+- **Encuentra** con búsqueda de texto completo y autocompletado de carpetas, etiquetas y marcadores.
+- **Borra sin miedo**: papelera de 30 días, selección múltiple y deshacer.
+- **Modo claro y oscuro**, en la web y en la extensión.
+- **Para equipos**: cuentas con roles, invitaciones por correo, verificación en dos pasos, avisos por correo y bibliotecas privadas para cada persona.
+- **Tuyo**: una imagen Docker y Postgres en tu servidor. Instalación con un comando o con Coolify.
+
+## Capturas
+
+| Detalle de un marcador | Modo oscuro |
+|---|---|
+| <img src="docs/screenshots/detalle.png" alt="Cajón de detalle con nota, etiquetas y resaltados"> | <img src="docs/screenshots/oscuro.png" alt="Vista en lista con el tema oscuro"> |
+
+| Ajustes | Extensión: guardar | Extensión: panel lateral |
+|---|---|---|
+| <img src="docs/screenshots/ajustes.png" alt="Ajustes de seguridad con verificación en dos pasos"> | <img src="docs/screenshots/extension-popup.png" width="240" alt="Popup de la extensión para guardar la página"> | <img src="docs/screenshots/extension-panel.png" width="240" alt="Panel lateral de la extensión con la biblioteca"> |
+
+## Estructura
 
 ```
 apps/
