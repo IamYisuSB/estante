@@ -167,11 +167,13 @@ El servidor por defecto sale de `apps/extension/.env` (`WXT_SERVER_URL`).
 - **Clic derecho**: «Guardar página», «Guardar enlace» y «Guardar resaltado en Estante».
 - El icono muestra **✓** cuando la página actual ya está en tu estante.
 
-Instalar para uso diario:
+Instalar para uso diario (descargas en [Releases](https://github.com/IamYisuSB/estante/releases/latest)):
 
-- **Chrome / Edge**: `chrome://extensions` (o `edge://extensions`) → activar *Modo desarrollador* →
-  *Cargar descomprimida* → carpeta `apps/extension/.output/chrome-mv3`.
-- **Firefox**: las extensiones sin firmar se borran al cerrar el navegador. Sube el zip de Firefox a
+- **Firefox**: descarga `estante-<versión>-firefox.xpi` (firmado por Mozilla) y arrástralo a Firefox.
+- **Chrome / Edge**: descarga y descomprime `estante-<versión>-chrome.zip` → `chrome://extensions`
+  (o `edge://extensions`) → activar *Modo desarrollador* → *Cargar descomprimida* → la carpeta descomprimida.
+  Si la compilas tú: carpeta `apps/extension/.output/chrome-mv3`.
+- **Firefox compilada por ti**: las extensiones sin firmar se borran al cerrar el navegador. Sube el zip de Firefox a
   [addons.mozilla.org](https://addons.mozilla.org/developers/) como **«On your own» (unlisted)**: Mozilla
   la firma gratis, no aparece en la tienda y te da un `.xpi` instalable.
 
