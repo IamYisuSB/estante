@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/IamYisuSB/estante/actions/workflows/release.yml"><img alt="Publicar" src="https://github.com/IamYisuSB/estante/actions/workflows/release.yml/badge.svg"></a>
+  <a href="LICENSE.md"><img alt="Licencia: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/licencia-PolyForm%20Noncommercial-555"></a>
   <a href="https://github.com/IamYisuSB/estante/pkgs/container/estante"><img alt="Imagen Docker" src="https://img.shields.io/badge/ghcr.io-iamyisusb%2Festante-2496ED?logo=docker&logoColor=white"></a>
 </p>
 
@@ -236,3 +237,11 @@ Filtros de `GET /api/bookmarks`:
 
 Al guardar un marcador, la API descarga en segundo plano el título, la descripción, la imagen og y el favicon.
 No pide páginas de IPs privadas ni locales.
+
+## Licencia
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md). Puedes usar, estudiar, modificar y compartir Estante gratis para
+uso personal (para ti, tu familia o tus amigos) y en centros educativos, organizaciones sin ánimo de lucro y
+administraciones públicas. **No está permitido el uso comercial**: venderlo, ofrecerlo como servicio de pago,
+integrarlo en un producto comercial ni usarlo dentro de una empresa. Para un uso comercial, abre un *issue* y lo
+hablamos.
