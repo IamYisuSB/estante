@@ -11,13 +11,15 @@ import {
   CheckIcon,
   ListIcon,
   PlusIcon,
+  SortAscendingIcon,
   SquaresFourIcon,
 } from '@phosphor-icons/react';
+import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { plural } from '../lib/format';
 import { toBookmarkQuery, useBookmarks, useFolders, useTags } from '../lib/queries';
-import { useViewState, type ViewState } from '../lib/url-state';
+import { useViewState, type SettingsSection, type ViewState } from '../lib/url-state';
 import { BookmarkDrawer } from './BookmarkDrawer';
 import {
   archiveBookmarks,
@@ -51,6 +53,14 @@ export function Library({ user }: { user: User }) {
   const [view, setView] = useViewState();
   const { roots, byId, totals } = useFolders();
   const [saveOpen, setSaveOpen] = useState(false);
+  // En el móvil la barra lateral es un cajón que se abre con el botón de menú.
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    const desktop = matchMedia('(min-width: 768px)');
+    const close = () => desktop.matches && setNavOpen(false);
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, []);
 
   const folderId =
     view.folder && view.folder !== 'none' && view.folder !== 'archived' && view.folder !== 'trash' ? view.folder : null;
@@ -70,6 +80,17 @@ export function Library({ user }: { user: User }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const sidebarProps = {
+    user,
+    roots,
+    byId,
+    totals,
+    current: view.page ? 'settings' : view.folder,
+    onSelect: (folder: string | undefined) =>
+      setView({ folder, tag: undefined, b: undefined, page: undefined, section: undefined }),
+    onSettings: (section?: SettingsSection) => setView({ page: 'settings', section, b: undefined }),
+  };
+
   return (
     <div className="flex h-full flex-col">
       <TopBar
@@ -84,17 +105,28 @@ export function Library({ user }: { user: User }) {
           else setView({ b: p.id });
         }}
         onSave={() => setSaveOpen(true)}
+        onMenu={() => setNavOpen(true)}
       />
       <div className="flex min-h-0 flex-1">
-        <Sidebar
-          user={user}
-          roots={roots}
-          byId={byId}
-          totals={totals}
-          current={view.page ? 'settings' : view.folder}
-          onSelect={(folder) => setView({ folder, tag: undefined, b: undefined, page: undefined, section: undefined })}
-          onSettings={(section) => setView({ page: 'settings', section, b: undefined })}
-        />
+        <div className="hidden md:flex">
+          <Sidebar {...sidebarProps} />
+        </div>
+        <Dialog.Root open={navOpen} onOpenChange={setNavOpen}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="fixed inset-0 z-30 bg-[#3d3a33]/40 md:hidden" />
+            <Dialog.Content
+              aria-describedby={undefined}
+              className="fixed inset-y-0 left-0 z-30 flex w-[min(300px,85vw)] bg-surface shadow-[8px_0_32px_rgba(10,10,10,.12)] outline-none md:hidden [&>aside]:w-full [&>aside]:border-r-0"
+            >
+              <Dialog.Title className="sr-only">Carpetas</Dialog.Title>
+              <Sidebar
+                {...sidebarProps}
+                onSelect={(folder) => (setNavOpen(false), sidebarProps.onSelect(folder))}
+                onSettings={(section) => (setNavOpen(false), sidebarProps.onSettings(section))}
+              />
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
         {view.page === 'settings' ? (
           <Settings user={user} section={view.section} onSection={(section) => setView({ section })} />
         ) : (
@@ -121,23 +153,35 @@ function TopBar({
   byId,
   onPick,
   onSave,
+  onMenu,
 }: {
   total?: number;
   q?: string;
   byId: ReturnType<typeof useFolders>['byId'];
   onPick: (pick: SearchPick) => void;
   onSave: () => void;
+  onMenu: () => void;
 }) {
   return (
-    <header className="flex h-16 shrink-0 items-center gap-[26px] border-b border-ink/10 px-6">
-      <div className="w-[198px] shrink-0">
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-ink/10 px-3 md:h-16 md:gap-[26px] md:px-6">
+      <button className="btn btn-ghost size-9 shrink-0 justify-center px-0 md:hidden" onClick={onMenu} aria-label="Carpetas">
+        <ListIcon size={18} />
+      </button>
+      <div className="hidden w-[198px] shrink-0 md:block">
         <Brand />
       </div>
       <SearchBox q={q} total={total} byId={byId} onPick={onPick} />
-      <div className="ml-auto flex items-center gap-2.5">
-        <ThemeMenu />
-        <button className="btn btn-primary h-[34px] px-3.5" onClick={onSave} title="Guardar enlace (N)">
-          <PlusIcon size={14} weight="bold" /> Guardar enlace
+      <div className="ml-auto flex shrink-0 items-center gap-2.5">
+        <div className="hidden sm:block">
+          <ThemeMenu />
+        </div>
+        <button
+          className="btn btn-primary h-[34px] px-2.5 sm:px-3.5"
+          onClick={onSave}
+          title="Guardar enlace (N)"
+          aria-label="Guardar enlace"
+        >
+          <PlusIcon size={14} weight="bold" /> <span className="hidden sm:inline">Guardar enlace</span>
         </button>
       </div>
     </header>
@@ -273,7 +317,7 @@ function Main({
   const mode = view.view ?? 'grid';
 
   return (
-    <main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-6 pt-5 pb-10">
+    <main className="flex min-w-0 flex-1 flex-col overflow-y-auto px-4 pt-4 pb-10 md:px-6 md:pt-5">
       {/* Migas de pan */}
       <div className="flex h-[18px] items-center gap-1.5 text-[12.5px] text-ink/50">
         {view.q ? (
@@ -309,7 +353,7 @@ function Main({
 
       {/* Título */}
       <div className="mt-2 flex h-[38px] items-center gap-3">
-        <h1 className="truncate font-serif text-[30px] leading-none font-bold tracking-[-.01em]">
+        <h1 className="truncate font-serif text-[26px] md:text-[30px] leading-none font-bold tracking-[-.01em]">
           {view.q ? `«${view.q}»` : folderName}
         </h1>
         {total !== undefined && (
@@ -330,8 +374,8 @@ function Main({
       )}
 
       {/* Etiquetas + orden + vista */}
-      <div className="mt-3.5 flex h-9 shrink-0 items-center justify-between gap-4 border-b border-ink/10">
-        <div className="flex h-9 min-w-0 items-stretch gap-0.5 overflow-hidden">
+      <div className="mt-3.5 flex h-9 shrink-0 items-center justify-between gap-2 border-b border-ink/10 sm:gap-4">
+        <div className="no-scrollbar flex h-9 min-w-0 items-stretch gap-0.5 overflow-x-auto">
           {tabs.length > 0 && (
             <Tab active={!view.tag} onClick={() => setView({ tag: undefined })}>
               Todas
@@ -364,9 +408,10 @@ function Main({
 
         <div className="flex shrink-0 items-center gap-3">
           <Menu.Root modal={false}>
-            <Menu.Trigger className="flex items-center gap-1.5 text-[12.5px] text-ink/60 hover:text-ink">
-              {SORTS.find((s) => s.value === sort)?.label}
-              <CaretDownIcon size={11} />
+            <Menu.Trigger className="flex items-center gap-1.5 text-[12.5px] text-ink/60 hover:text-ink" aria-label="Orden">
+              <SortAscendingIcon size={15} className="sm:hidden" />
+              <span className="hidden sm:inline">{SORTS.find((s) => s.value === sort)?.label}</span>
+              <CaretDownIcon size={11} className="hidden sm:block" />
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content align="end" sideOffset={6} className="menu">
@@ -502,7 +547,7 @@ function SelectionBar({
       <div
         role="toolbar"
         aria-label="Acciones de la selección"
-        className="pointer-events-auto flex items-center gap-1.5 rounded-lg border border-ink/20 bg-surface py-1.5 pr-1.5 pl-3.5 text-[13px] shadow-[0_10px_30px_rgba(10,10,10,.18)] dark:shadow-[0_10px_30px_rgba(0,0,0,.6)]"
+        className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-lg border border-ink/20 bg-surface py-1.5 pr-1.5 pl-3.5 text-[13px] shadow-[0_10px_30px_rgba(10,10,10,.18)] dark:shadow-[0_10px_30px_rgba(0,0,0,.6)]"
       >
         <span className="font-semibold tabular-nums">{plural(count, 'seleccionado', 'seleccionados')}</span>
         {count < loaded && (

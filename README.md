@@ -6,7 +6,7 @@
 
 <p align="center">
   Gestor de marcadores autoalojado: guarda páginas desde el navegador y ordénalas por carpetas y etiquetas.<br>
-  Extensión para Chrome, Edge y Firefox + panel web, en tu propio servidor.
+  Extensión para Chrome, Edge y Firefox, panel web y app para Android, en tu propio servidor.
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img alt="Chrome" src="https://img.shields.io/badge/Chrome-4285F4?logo=googlechrome&logoColor=white"> <img alt="Edge" src="https://img.shields.io/badge/Edge-0078D7?logo=microsoftedge&logoColor=white"> <img alt="Firefox" src="https://img.shields.io/badge/Firefox-FF7139?logo=firefoxbrowser&logoColor=white">
+  <img alt="Chrome" src="https://img.shields.io/badge/Chrome-4285F4?logo=googlechrome&logoColor=white"> <img alt="Edge" src="https://img.shields.io/badge/Edge-0078D7?logo=microsoftedge&logoColor=white"> <img alt="Firefox" src="https://img.shields.io/badge/Firefox-FF7139?logo=firefoxbrowser&logoColor=white"> <img alt="Android (PWA)" src="https://img.shields.io/badge/Android%20(PWA)-3DDC84?logo=android&logoColor=white">
 </p>
 
 <p align="center">
@@ -30,6 +30,7 @@
 ## Qué hace
 
 - **Guarda en un clic** desde la extensión (popup, panel lateral, clic derecho o `Alt+Shift+E`), con carpeta, etiquetas, nota y texto resaltado. Título, descripción, icono e imagen se rellenan solos.
+- **Desde el móvil**: instala Estante como app en Android y guarda enlaces desde el menú *Compartir* de cualquier app (Chrome, YouTube, X, Reddit…).
 - **Ordena** en colecciones y subcarpetas, con arrastrar y soltar, etiquetas sugeridas según la carpeta y archivo.
 - **Encuentra** con búsqueda de texto completo y autocompletado de carpetas, etiquetas y marcadores.
 - **Borra sin miedo**: papelera de 30 días, selección múltiple y deshacer.
@@ -52,7 +53,7 @@
 ```
 apps/
   api/        Hono + Drizzle + PostgreSQL (en producción sirve también la web)
-  web/        React + Vite + Tailwind + TanStack Query
+  web/        React + Vite + Tailwind + TanStack Query. También es la app de Android (PWA)
   extension/  WXT + React: popup, panel lateral y menú del clic derecho (Chrome, Edge, Firefox)
 packages/
   shared/     Tipos y cliente de la API, comunes a la web y la extensión
@@ -132,6 +133,32 @@ Cada push a `main` publica `ghcr.io/iamyisusb/estante:latest`. Al crear una etiq
 `:X.Y.Z` y se adjuntan los zip de la extensión a la versión de GitHub
 ([.github/workflows/release.yml](.github/workflows/release.yml)).
 
+## App para Android
+
+La web de Estante se instala como app en Android (es una PWA: no se descarga de ninguna tienda) y aparece en el
+menú **Compartir** del sistema, así guardas enlaces desde cualquier app.
+
+**Requisito:** tu Estante tiene que ir por **HTTPS** (p. ej. `https://estante.tudominio.com`). Coolify, Caddy o
+Nginx Proxy Manager te lo ponen. Con una IP o `http://` el navegador no deja instalarla.
+
+Instalar:
+
+1. Abre la dirección de tu Estante en **Chrome** para Android y entra con tu cuenta.
+2. Menú **⋮** → **Instalar app** (o *Añadir a pantalla de inicio* → *Instalar*).
+3. Ya tienes el icono de Estante en el móvil. Se actualiza sola cuando actualizas el servidor.
+
+Guardar un enlace:
+
+1. En cualquier app, **Compartir** → **Estante**.
+2. Elige carpeta, etiquetas y nota (recuerda la última carpeta usada) → **Guardar**.
+3. Pulsa atrás para volver a la app de la que venías. Si el enlace ya estaba guardado, te lo dice y te deja abrirlo.
+
+Si mantienes pulsado el icono aparece el atajo **Guardar enlace**, para pegar una dirección a mano. Dentro de la
+app tienes la biblioteca completa: carpetas (botón ☰), búsqueda, etiquetas, detalle, ajustes y equipo.
+
+> **¿iPhone?** La web funciona en Safari y se puede añadir a la pantalla de inicio, pero iOS no deja que una web
+> reciba enlaces desde *Compartir*, así que ahí Estante no aparece en ese menú.
+
 ## Desarrollo
 
 Requisitos: Node 22+ y Docker.
@@ -143,6 +170,10 @@ cp apps/api/.env.example apps/api/.env
 npm run dev:api                       # http://localhost:3000 (aplica migraciones al arrancar)
 npm run dev:web                       # http://localhost:5173 (redirige /api a la 3000)
 ```
+
+La parte instalable (service worker) solo se activa en la build de producción: `npm run build` y
+`npm start -w @estante/api`, y abre la web por HTTPS o en `http://localhost:3000`. La pantalla de compartir se
+prueba sin instalar nada en `/compartir?url=https://ejemplo.com`.
 
 Atajos de la web: `Ctrl K` / `⌘K` buscar · `N` guardar enlace · arrastra tarjetas a una carpeta
 de la barra lateral para moverlas (o a «Archivo» para archivarlas).

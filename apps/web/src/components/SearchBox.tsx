@@ -232,7 +232,7 @@ export function SearchBox({
             <XIcon size={13} />
           </button>
         ) : (
-          <kbd className="rounded-[3px] border border-ink/15 px-1 py-px font-sans text-[11px] text-ink/40">
+          <kbd className="hidden rounded-[3px] md:inline border border-ink/15 px-1 py-px font-sans text-[11px] text-ink/40">
             {isMac ? '⌘K' : 'Ctrl K'}
           </kbd>
         )}

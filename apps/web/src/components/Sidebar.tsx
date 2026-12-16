@@ -344,7 +344,7 @@ function Row({
         (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())
       }
       {...dropProps}
-      className={`group relative grid h-8 cursor-pointer grid-cols-[14px_16px_1fr_auto] items-center gap-1.5 rounded-[3px] pr-0.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+      className={`group relative grid h-8 cursor-pointer pointer-coarse:h-10 grid-cols-[14px_16px_1fr_auto] items-center gap-1.5 rounded-[3px] pr-0.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent ${
         active ? "font-semibold text-ink" : "text-ink/75 hover:bg-ink/[.03]"
       } ${over ? "bg-accent-soft ring-1 ring-accent" : ""}`}
       style={{ paddingLeft: depth * 22 }}
@@ -361,13 +361,13 @@ function Row({
       <span className="truncate">{label}</span>
       <span className="flex items-center">
         {menu && (
-          <span className="hidden group-focus-within:block group-hover:block">
+          <span className="hidden group-focus-within:block group-hover:block pointer-coarse:block">
             {menu}
           </span>
         )}
         {count !== undefined && (
           <em
-            className={`text-xs font-normal not-italic text-ink/40 ${menu ? "group-focus-within:hidden group-hover:hidden" : ""}`}
+            className={`text-xs font-normal not-italic text-ink/40 ${menu ? "group-focus-within:hidden group-hover:hidden pointer-coarse:hidden" : ""}`}
           >
             {count}
           </em>

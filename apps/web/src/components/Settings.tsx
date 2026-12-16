@@ -49,17 +49,20 @@ export function Settings({
 
   return (
     <main className="flex min-w-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-[920px] gap-10 px-6 pt-5 pb-16">
-        <nav className="w-44 shrink-0 pt-[62px]" aria-label="Secciones de ajustes">
+      <div className="mx-auto flex w-full max-w-[920px] flex-col gap-5 px-4 pt-4 pb-16 md:flex-row md:gap-10 md:px-6 md:pt-5">
+        <nav
+          className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:block md:w-44 md:shrink-0 md:overflow-visible md:px-0 md:pt-[62px]"
+          aria-label="Secciones de ajustes"
+        >
           {items.map((n, i) => (
-            <div key={n.id}>
+            <div key={n.id} className="shrink-0">
               {n.admin && !items[i - 1]?.admin && (
-                <p className="mt-4 mb-1.5 px-2.5 text-[11px] tracking-wide text-ink/40 uppercase">Administración</p>
+                <p className="mt-4 mb-1.5 hidden px-2.5 md:block text-[11px] tracking-wide text-ink/40 uppercase">Administración</p>
               )}
               <button
                 onClick={() => onSection(n.id)}
                 aria-current={current === n.id ? 'page' : undefined}
-                className={`flex h-8 w-full items-center gap-2 rounded-[3px] px-2.5 text-[13px] ${
+                className={`flex h-8 w-full items-center gap-2 rounded-[3px] px-2.5 text-[13px] whitespace-nowrap ${
                   current === n.id ? 'bg-ink/[.06] font-semibold text-ink' : 'text-ink/70 hover:bg-ink/[.03] hover:text-ink'
                 }`}
               >
@@ -859,8 +862,8 @@ function EmailForm({ initial, me }: { initial: AppSettings['smtp']; me: User }) 
           </>
         }
       >
-        <div className="grid max-w-[560px] grid-cols-[1fr_150px_100px] gap-3">
-          <div>
+        <div className="grid max-w-[560px] grid-cols-2 gap-3 sm:grid-cols-[1fr_150px_100px]">
+          <div className="col-span-2 sm:col-span-1">
             <label className="label" htmlFor="m-host">Servidor</label>
             <input id="m-host" className="input" placeholder="smtp.tudominio.com" value={host} onChange={(e) => setHost(e.target.value)} required />
           </div>
@@ -875,7 +878,7 @@ function EmailForm({ initial, me }: { initial: AppSettings['smtp']; me: User }) 
             <label className="label" htmlFor="m-port">Puerto</label>
             <input id="m-port" className="input" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} required />
           </div>
-          <div className="col-span-3 grid grid-cols-2 gap-3">
+          <div className="col-span-2 grid grid-cols-2 gap-3 sm:col-span-3">
             <div>
               <label className="label" htmlFor="m-user">Usuario</label>
               <input id="m-user" className="input" autoComplete="off" value={user} onChange={(e) => setUser(e.target.value)} />

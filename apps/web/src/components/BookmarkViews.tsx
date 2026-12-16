@@ -63,7 +63,7 @@ function PickBox({ checked, visible, onToggle, className = '' }: { checked: bool
       onClick={(e) => (e.stopPropagation(), onToggle(e.shiftKey))}
       className={`grid size-[18px] shrink-0 place-items-center rounded-[3px] border transition-opacity focus-visible:opacity-100 ${
         checked ? 'border-ink bg-ink text-surface' : 'border-ink/35 bg-surface/95 hover:border-ink/70'
-      } ${checked || visible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${className}`}
+      } ${checked || visible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 pointer-coarse:hidden'} ${className}`}
     >
       {checked && <CheckIcon size={11} weight="bold" />}
     </button>
@@ -140,7 +140,7 @@ function Card({ b, p }: { b: Bookmark; p: Props }) {
       <QuickActions
         b={b}
         p={p}
-        className="absolute top-5 right-5 z-[2] flex rounded-md bg-surface/95 p-0.5 opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+        className="absolute top-5 right-5 z-[2] flex rounded-md bg-surface/95 p-0.5 opacity-0 shadow-sm ring-1 ring-ink/10 transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden"
       />
 
       <h3 className="mt-2.5 line-clamp-2 min-h-[38px] font-serif text-[14.5px] leading-[1.32]">{b.title}</h3>
@@ -263,12 +263,12 @@ export function BookmarkList(p: Props) {
             ))}
           </span>
           {p.inTrash && b.deletedAt ? (
-            <span className="w-24 text-right text-xs text-ink/45" title="Fecha en que lo borraste">
+            <span className="w-24 shrink-0 text-right text-xs text-ink/45" title="Fecha en que lo borraste">
               {timeAgo(b.deletedAt)}
             </span>
           ) : (
             <span
-              className="w-24 text-right text-xs text-ink/45"
+              className="w-20 shrink-0 text-right text-xs text-ink/45 sm:w-24"
               title={b.lastVisitedAt ? `Última visita ${timeAgo(b.lastVisitedAt)}` : 'Sin visitas desde que la guardaste'}
             >
               {formatDate(b.createdAt)}
@@ -277,7 +277,7 @@ export function BookmarkList(p: Props) {
           <QuickActions
             b={b}
             p={p}
-            className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100"
+            className="flex opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:hidden"
           />
         </li>
       ))}

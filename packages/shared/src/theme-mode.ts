@@ -15,7 +15,10 @@ export function isDark(mode = getThemeMode()) {
 }
 
 export function applyTheme(mode = getThemeMode()) {
-  document.documentElement.classList.toggle('dark', isDark(mode));
+  const dark = isDark(mode);
+  document.documentElement.classList.toggle('dark', dark);
+  // Color de la barra del sistema en la app instalada (la web la tiene; la extensión no).
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1b1a18' : '#ffffff');
 }
 
 export function setThemeMode(mode: ThemeMode) {

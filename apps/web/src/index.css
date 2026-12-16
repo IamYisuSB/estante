@@ -6,3 +6,11 @@
 @import "@fontsource/noticia-text/400.css";
 @import "@fontsource/noticia-text/700.css";
 @import "@estante/shared/theme.css";
+
+/* Filas que se desplazan en horizontal en el móvil (pestañas, secciones de ajustes). */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -1,5 +1,6 @@
 import { Library } from './components/Library';
 import { Login, ResetPassword, resetTokenInUrl, VerifyEmail, verifyTokenInUrl } from './components/Login';
+import { ShareScreen, sharedInUrl } from './components/ShareScreen';
 import { useMe } from './lib/queries';
 
 export function App() {
@@ -17,5 +18,9 @@ export function App() {
         No se puede conectar con el servidor. ¿Está la API arrancada?
       </div>
     );
-  return me.data ? <Library user={me.data} /> : <Login />;
+  if (!me.data) return <Login />;
+  // Enlace compartido desde otra app del móvil (app instalada, menú «Compartir»).
+  const shared = sharedInUrl();
+  if (shared) return <ShareScreen initial={shared} />;
+  return <Library user={me.data} />;
 }

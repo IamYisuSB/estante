@@ -9,6 +9,11 @@ import './index.css';
 
 initTheme();
 
+// App instalable (PWA): en Android aparece en el menú «Compartir». Solo en producción.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
