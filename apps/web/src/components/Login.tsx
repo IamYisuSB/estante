@@ -78,6 +78,8 @@ export function Login() {
         return;
       }
       sessionStorage.removeItem('estante:login-notice');
+      // Si la sesión anterior (quizá de otra persona) caducó, sus datos siguen en memoria: fuera antes de entrar.
+      queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'auth-status' });
       queryClient.setQueryData(['me'], res.user);
     } catch (err) {
       const data = err instanceof ApiError ? (err.data as { twoFactor?: boolean; emailUnverified?: boolean }) : null;

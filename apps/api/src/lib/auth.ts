@@ -113,9 +113,8 @@ const TOKEN_HOURS: Record<TokenKind, number> = { reset: 1, invite: 7 * 24, verif
 /** Los de contraseña se sustituyen entre sí; el de verificar el correo va aparte. */
 const tokenGroup = (kind: TokenKind): TokenKind[] => (kind === 'verify' ? ['verify'] : ['reset', 'invite']);
 
-export async function createPasswordToken(userId: string, kind: TokenKind) {
+export async function createPasswordToken(userId: string, kind: TokenKind, hours = TOKEN_HOURS[kind]) {
   const token = randomBytes(32).toString('base64url');
-  const hours = TOKEN_HOURS[kind];
   // Solo vale el último enlace de cada tipo.
   await db
     .delete(passwordTokens)

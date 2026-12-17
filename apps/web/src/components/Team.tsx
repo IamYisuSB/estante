@@ -8,6 +8,7 @@ import {
   PaperPlaneTiltIcon,
   SealCheckIcon,
   KeyIcon,
+  LinkSimpleIcon,
   ShieldCheckIcon,
   ShieldSlashIcon,
   TrashIcon,
@@ -30,7 +31,11 @@ export function generatePassword(length = 14) {
 
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Administrador', member: 'Miembro' };
 
-type Credentials = { email: string; password: string; isNew: boolean; verificationSent?: boolean };
+type Credentials = {
+  email: string;
+  isNew: boolean;
+  verificationSent?: boolean;
+} & ({ password: string; linkToken?: undefined } | { linkToken: string; password?: undefined });
 type Dialog = { kind: 'email' | 'delete' | 'twofactor'; member: TeamMember } | null;
 
 /** Ajustes → Equipo (solo administradores). */
@@ -56,6 +61,9 @@ export function TeamSection({ me, mailEnabled }: { me: User; mailEnabled: boolea
 
   return (
     <div>
+      <p className="mb-4 max-w-[560px] text-[13px] leading-relaxed text-ink/60">
+        Cada persona tiene su propia biblioteca privada: nadie ve los marcadores de los demás, tampoco los administradores.
+      </p>
       {creds && <CredentialsBox creds={creds} onClose={() => setCreds(null)} />}
 
       <ul className="divide-y divide-ink/[.08] rounded border border-ink/10">
@@ -117,6 +125,19 @@ export function TeamSection({ me, mailEnabled }: { me: User; mailEnabled: boolea
                       }
                     >
                       <ShieldCheckIcon size={14} /> Hacer administrador
+                    </Menu.Item>
+                  )}
+                  {u.id !== me.id && (
+                    <Menu.Item
+                      className="menu-item"
+                      onSelect={() =>
+                        api.admin.passwordLink(u.id).then(
+                          ({ linkToken }) => setCreds({ email: u.email, linkToken, isNew: false }),
+                          (err) => toast.error(err),
+                        )
+                      }
+                    >
+                      <LinkSimpleIcon size={14} /> Enlace para elegir contraseña
                     </Menu.Item>
                   )}
                   {u.id !== me.id && (
@@ -268,6 +289,13 @@ export function TeamSection({ me, mailEnabled }: { me: User; mailEnabled: boolea
   );
 }
 
+type Access = 'link' | 'email' | 'password';
+const ACCESS: { value: Access; title: string; text: string }[] = [
+  { value: 'link', title: 'Con un enlace que le paso yo', text: 'Lo copias y se lo mandas por donde quieras. Elige su contraseña al abrirlo (caduca en 7 días).' },
+  { value: 'email', title: 'Con una invitación por correo', text: 'Le llega el mismo enlace a su correo.' },
+  { value: 'password', title: 'Con una contraseña que pongo yo', text: 'Se la pasas tú y la podrá cambiar después.' },
+];
+
 function AddMember({
   mailEnabled,
   onCancel,
@@ -280,7 +308,7 @@ function AddMember({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('member');
-  const [invite, setInvite] = useState(mailEnabled);
+  const [access, setAccess] = useState<Access>(mailEnabled ? 'email' : 'link');
   const [password, setPassword] = useState(generatePassword);
   const [busy, setBusy] = useState(false);
 
@@ -288,16 +316,17 @@ function AddMember({
     e.preventDefault();
     setBusy(true);
     try {
-      const { user, verificationSent } = await api.admin.createUser({
+      const { user, verificationSent, linkToken } = await api.admin.createUser({
         name: name.trim(),
         email: email.trim(),
         role,
-        ...(invite ? { invite: true } : { password }),
+        ...(access === 'email' ? { invite: true } : access === 'link' ? { link: true } : { password }),
       });
-      if (invite) {
+      if (access === 'email') {
         toast.ok(`Invitación enviada a ${user.email}`);
         onCreated(null);
-      } else onCreated({ email: user.email, password, isNew: true, verificationSent });
+      } else if (linkToken) onCreated({ email: user.email, linkToken, isNew: true });
+      else onCreated({ email: user.email, password, isNew: true, verificationSent });
     } catch (err) {
       toast.error(err);
     } finally {
@@ -323,7 +352,7 @@ function AddMember({
             <option value="admin">Administrador</option>
           </select>
         </div>
-        {!invite && (
+        {access === 'password' && (
           <div>
             <label className="label" htmlFor="m-pass">Contraseña inicial</label>
             <div className="flex gap-1.5">
@@ -342,29 +371,34 @@ function AddMember({
           </div>
         )}
       </div>
-      <label className={`flex items-start gap-2 text-[13px] ${mailEnabled ? '' : 'opacity-60'}`}>
-        <input
-          type="checkbox"
-          className="mt-0.5 accent-ink"
-          checked={invite}
-          disabled={!mailEnabled}
-          onChange={(e) => setInvite(e.target.checked)}
-        />
-        <span>
-          Enviar invitación por correo
-          <span className="block text-xs text-ink/50">
-            {mailEnabled
-              ? 'Le llega un enlace para elegir su contraseña (caduca en 7 días).'
-              : 'Configura el correo en Ajustes → Correo para poder invitar.'}
-          </span>
-        </span>
-      </label>
+      <fieldset className="space-y-2">
+        <legend className="label">¿Cómo va a entrar?</legend>
+        {ACCESS.map((a) => {
+          const off = a.value === 'email' && !mailEnabled;
+          return (
+            <label key={a.value} className={`flex items-start gap-2 text-[13px] ${off ? 'opacity-60' : ''}`}>
+              <input
+                type="radio"
+                name="m-access"
+                className="mt-0.5 accent-ink"
+                checked={access === a.value}
+                disabled={off}
+                onChange={() => setAccess(a.value)}
+              />
+              <span>
+                {a.title}
+                <span className="block text-xs text-ink/50">{off ? 'Configura antes el correo en Ajustes → Correo.' : a.text}</span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
       <div className="flex justify-end gap-2">
         <button type="button" className="btn" onClick={onCancel}>
           Cancelar
         </button>
         <button className="btn btn-primary" disabled={busy}>
-          {busy ? 'Creando…' : invite ? 'Enviar invitación' : 'Crear cuenta'}
+          {busy ? 'Creando…' : access === 'email' ? 'Enviar invitación' : access === 'link' ? 'Crear cuenta y enlace' : 'Crear cuenta'}
         </button>
       </div>
     </form>
@@ -374,16 +408,23 @@ function AddMember({
 /** Datos para pasarle a la persona (se muestran una sola vez). */
 function CredentialsBox({ creds, onClose }: { creds: Credentials; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
-  const text = `Estante: ${location.origin}\nEmail: ${creds.email}\nContraseña: ${creds.password}`;
+  const isLink = creds.linkToken !== undefined;
+  const text = isLink
+    ? `${location.origin}/?reset=${creds.linkToken}`
+    : `Estante: ${location.origin}\nEmail: ${creds.email}\nContraseña: ${creds.password}`;
   return (
     <div className="mb-4 rounded border border-ok/40 bg-ok/[.07] p-3.5 text-[13px]">
       <p className="mb-2 font-medium">
-        {creds.isNew ? 'Cuenta creada.' : 'Contraseña restablecida.'} Pásale estos datos (no se volverán a mostrar):
+        {isLink
+          ? `${creds.isNew ? 'Cuenta creada. ' : ''}Pásale este enlace a ${creds.email} (no se volverá a mostrar):`
+          : `${creds.isNew ? 'Cuenta creada.' : 'Contraseña restablecida.'} Pásale estos datos (no se volverán a mostrar):`}
       </p>
-      <pre className="rounded bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap">{text}</pre>
+      <pre className="rounded bg-surface px-3 py-2 font-mono text-[12.5px] leading-relaxed break-all whitespace-pre-wrap">{text}</pre>
       <p className="mt-2 text-xs text-ink/55">
         {creds.verificationSent && 'Antes de entrar tendrá que confirmar su correo con el enlace que le hemos mandado. '}
-        Podrá cambiar la contraseña desde Ajustes → Seguridad.
+        {isLink
+          ? `Al abrirlo elegirá su contraseña. Vale una sola vez y caduca en ${creds.isNew ? '7 días' : '24 horas'}. Quien tenga el enlace puede usarlo: mándaselo solo a esa persona.`
+          : 'Podrá cambiar la contraseña desde Ajustes → Seguridad.'}
       </p>
       <div className="mt-2.5 flex gap-2">
         <button

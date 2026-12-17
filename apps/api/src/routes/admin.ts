@@ -89,8 +89,9 @@ export const adminRoutes = new Hono<AppEnv>()
   })
 
   /**
-   * Crea una cuenta. Con `invite: true` (requiere correo configurado) no hace falta contraseña:
-   * le llega un enlace para elegirla.
+   * Crea una cuenta. No hace falta contraseña si la elige la persona con un enlace:
+   * `invite: true` se lo manda por correo (requiere correo configurado) y `link: true`
+   * lo devuelve en `linkToken` para que el administrador se lo pase como quiera.
    */
   .post(
     '/users',
@@ -103,8 +104,9 @@ export const adminRoutes = new Hono<AppEnv>()
           password: z.string().min(8).max(200).optional(),
           role: role.default('member'),
           invite: z.boolean().default(false),
+          link: z.boolean().default(false),
         })
-        .refine((v) => v.invite || v.password, { message: 'Falta la contraseña', path: ['password'] }),
+        .refine((v) => v.invite || v.link || v.password, { message: 'Falta la contraseña', path: ['password'] }),
     ),
     async (c) => {
       const body = c.req.valid('json');
@@ -113,10 +115,11 @@ export const adminRoutes = new Hono<AppEnv>()
         throw new HTTPException(400, { message: 'Configura antes el correo en Ajustes → Correo' });
       }
       // Invitación: contraseña aleatoria que nadie conoce hasta que use el enlace.
-      const pw = body.password ?? randomBytes(24).toString('base64url');
+      const byLink = body.invite || body.link;
+      const pw = byLink ? randomBytes(24).toString('base64url') : body.password!;
       // Con contraseña y verificación obligatoria, un miembro tiene que confirmar su correo.
       // Con invitación se confirma al usar el enlace.
-      const verify = !body.invite && body.role === 'member' && (await verificationRequired());
+      const verify = !byLink && body.role === 'member' && (await verificationRequired());
       const [user] = await db
         .insert(users)
         .values({
@@ -124,7 +127,7 @@ export const adminRoutes = new Hono<AppEnv>()
           name: body.name,
           role: body.role,
           passwordHash: await hashPassword(pw),
-          emailVerifiedAt: body.invite || verify ? null : new Date(),
+          emailVerifiedAt: byLink || verify ? null : new Date(),
         })
         .returning(publicUser);
       const admin = c.get('user');
@@ -150,6 +153,7 @@ export const adminRoutes = new Hono<AppEnv>()
           throw new HTTPException(502, { message: `No se pudo enviar la invitación: ${err instanceof Error ? err.message : err}` });
         }
       }
+      const linkToken = body.link && !body.invite ? await createPasswordToken(user!.id, 'invite') : undefined;
       let verificationSent = false;
       if (verify) {
         verificationSent = await sendVerificationMail(user!, c.req.url).then(
@@ -157,8 +161,8 @@ export const adminRoutes = new Hono<AppEnv>()
           (err) => (console.error('No se pudo enviar la verificación', err), false),
         );
       }
-      notifyNewMember(user!, body.invite ? `Invitación de ${admin.name}` : `La ha añadido ${admin.name}`, admin.id);
-      return c.json({ user: { ...user!, bookmarks: 0 }, invited: body.invite, verificationSent }, 201);
+      notifyNewMember(user!, byLink ? `Invitación de ${admin.name}` : `La ha añadido ${admin.name}`, admin.id);
+      return c.json({ user: { ...user!, bookmarks: 0 }, invited: body.invite, verificationSent, linkToken }, 201);
     },
   )
 
@@ -211,6 +215,12 @@ export const adminRoutes = new Hono<AppEnv>()
       return c.json({ user });
     },
   )
+
+  /** Enlace de 24 horas para que la persona elija una contraseña nueva. La actual vale hasta que lo use. */
+  .post('/users/:id/password-link', idParam, async (c) => {
+    const user = await loadUser(c.req.valid('param').id);
+    return c.json({ linkToken: await createPasswordToken(user.id, 'reset', 24) });
+  })
 
   /** Quita el doble factor de una cuenta (p. ej. si ha perdido el móvil y los códigos). */
   .delete('/users/:id/2fa', idParam, async (c) => {

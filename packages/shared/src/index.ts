@@ -204,9 +204,15 @@ export function createApi(opts: ApiOptions = {}) {
     },
     admin: {
       users: () => request<{ users: TeamMember[] }>('GET', '/admin/users'),
-      /** Con `invite: true` no hace falta contraseña: le llega un correo para elegirla. */
-      createUser: (data: { email: string; name: string; password?: string; role: Role; invite?: boolean }) =>
-        request<{ user: TeamMember; invited: boolean; verificationSent: boolean }>('POST', '/admin/users', data),
+      /** Sin contraseña: `invite` le manda un correo para elegirla; `link` devuelve el token del enlace. */
+      createUser: (data: { email: string; name: string; password?: string; role: Role; invite?: boolean; link?: boolean }) =>
+        request<{ user: TeamMember; invited: boolean; verificationSent: boolean; linkToken?: string }>(
+          'POST',
+          '/admin/users',
+          data,
+        ),
+      /** Enlace (24 h) para que la persona elija una contraseña nueva: `/?reset=<linkToken>`. */
+      passwordLink: (id: string) => request<{ linkToken: string }>('POST', `/admin/users/${id}/password-link`),
       updateUser: (id: string, data: { name?: string; email?: string; role?: Role; password?: string }) =>
         request<{ user: TeamMember }>('PATCH', `/admin/users/${id}`, data),
       resetTwoFactor: (id: string) => request<void>('DELETE', `/admin/users/${id}/2fa`),

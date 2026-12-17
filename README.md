@@ -108,7 +108,7 @@ Todo está en el menú de tu cuenta → **Ajustes**:
   si las cuentas nuevas tienen que **confirmar su correo** antes de entrar (los administradores nunca se quedan fuera).
 - *(admin)* **Correo**: servidor SMTP, con botón para mandar un correo de prueba. Activa «¿Olvidaste tu
   contraseña?» y las invitaciones por correo.
-- *(admin)* **Equipo**: añadir gente (con contraseña o invitándola por correo), cambiar su email o su rol,
+- *(admin)* **Equipo**: añadir gente (con un enlace para que elija su contraseña, por correo o con contraseña), cambiar su email o su rol,
   restablecer su contraseña, quitarle el doble factor si pierde el móvil y borrar cuentas.
 
 La primera cuenta (o la que crea el instalador) es administradora. Cada persona tiene su biblioteca privada.
@@ -238,7 +238,8 @@ Los errores siempre son `{ "error": "mensaje" }`.
 | POST | `/api/auth/verify/resend` | `{ email, password }` vuelve a mandar el enlace |
 | GET/PATCH | `/api/auth/notifications` | Avisos por correo: `{ newLogin, security, adminLogin?, adminNewMember?, adminLoginBlocked? }` |
 | GET | `/api/admin/users` | *(admin)* Cuentas con su número de marcadores |
-| POST | `/api/admin/users` | *(admin)* `{ email, name, role, password }` o `{ email, name, role, invite: true }` |
+| POST | `/api/admin/users` | *(admin)* `{ email, name, role }` más `password`, `invite: true` (correo) o `link: true` (devuelve `linkToken`; el enlace es `/?reset=<linkToken>`) |
+| POST | `/api/admin/users/:id/password-link` | *(admin)* `{ linkToken }` para elegir contraseña nueva (24 h) |
 | PATCH | `/api/admin/users/:id` | *(admin)* `{ name?, email?, role?, password? }`. Siempre queda al menos un admin |
 | DELETE | `/api/admin/users/:id/2fa` | *(admin)* Quita el doble factor de esa cuenta |
 | POST | `/api/admin/users/:id/verify`, `/api/admin/users/:id/verification-email` | *(admin)* Dar el correo por confirmado / reenviar el enlace |
