@@ -4,9 +4,7 @@ import { DesktopIcon, EyeIcon, EyeSlashIcon, GlobeSimpleIcon, MoonIcon, SunIcon 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import type { WxtStorageItem } from 'wxt/utils/storage';
-import { PUBLIC_SERVER } from '../lib/public-server';
 import { login, serverItem, userItem } from '../lib/session';
-import { openTab } from '../lib/tabs';
 
 // ── Estado guardado en el navegador como hook de React ─────────────────────
 
@@ -68,7 +66,6 @@ export function Brand({ connected }: { connected?: boolean }) {
 function Login() {
   const [server] = useStored(serverItem);
   const [draftServer, setDraftServer] = useState<string | null>(null);
-  const [choice, setChoice] = useState<'public' | 'own' | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -76,16 +73,12 @@ function Login() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Quien ya usaba su propio servidor lo sigue viendo elegido.
-  const where = !PUBLIC_SERVER ? 'own' : (choice ?? (server === PUBLIC_SERVER ? 'public' : 'own'));
-  const ownServer = draftServer ?? (server === PUBLIC_SERVER ? '' : server);
-
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      await login(where === 'public' ? PUBLIC_SERVER : ownServer, email, password, needsCode ? code : undefined);
+      await login(draftServer ?? server, email, password, needsCode ? code : undefined);
     } catch (err) {
       if (err instanceof ApiError && (err.data as { twoFactor?: boolean })?.twoFactor) {
         // Contraseña correcta; falta (o falla) el código del segundo factor.
@@ -130,43 +123,18 @@ function Login() {
     <form onSubmit={submit} className="space-y-3 p-4">
       <Brand />
       <p className="pt-1 text-[13px] text-ink/60">Entra con tu cuenta de Estante para guardar páginas.</p>
-      {PUBLIC_SERVER && (
-        <div role="radiogroup" aria-label="Dónde está tu cuenta" className="grid grid-cols-2 gap-1 rounded bg-ink/[.06] p-1">
-          {(
-            [
-              ['public', 'Estante'],
-              ['own', 'Mi servidor'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={where === id}
-              onClick={() => (setChoice(id), setError(''))}
-              className={`h-7 rounded-[3px] text-[12.5px] ${
-                where === id ? 'bg-surface font-semibold text-ink shadow-[0_0_0_1px_rgba(10,10,10,.12)]' : 'text-ink/60 hover:text-ink'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {where === 'own' && (
-        <div>
-          <label className="label" htmlFor="server">Dirección de tu servidor</label>
-          <input
-            id="server"
-            type="url"
-            className="input"
-            value={ownServer}
-            onChange={(e) => setDraftServer(e.target.value)}
-            placeholder="https://estante.tudominio.com"
-            required
-          />
-        </div>
-      )}
+      <div>
+        <label className="label" htmlFor="server">Dirección de tu servidor</label>
+        <input
+          id="server"
+          type="url"
+          className="input"
+          value={draftServer ?? server}
+          onChange={(e) => setDraftServer(e.target.value)}
+          placeholder="https://estante.tudominio.com"
+          required
+        />
+      </div>
       <div>
         <label className="label" htmlFor="email">Email</label>
         <input id="email" type="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
@@ -179,18 +147,6 @@ function Login() {
       <button className="btn btn-primary h-9 w-full justify-center" disabled={busy}>
         {busy ? 'Entrando…' : 'Entrar'}
       </button>
-      {where === 'public' && (
-        <p className="text-center text-[12.5px] text-ink/55">
-          ¿Primera vez?{' '}
-          <button
-            type="button"
-            className="font-medium text-ink underline decoration-accent decoration-2 underline-offset-2"
-            onClick={() => openTab(`${PUBLIC_SERVER}/?crear=1`)}
-          >
-            Crear cuenta
-          </button>
-        </p>
-      )}
     </form>
   );
 }

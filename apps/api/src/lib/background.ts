@@ -1,7 +1,7 @@
 /**
  * Trabajo que sigue después de responder (leer metadatos, mandar avisos).
  * En un servidor normal basta con lanzarlo. En una función serverless el proceso se congela al
- * responder, así que el adaptador (apps/cloud) pasa aquí su `waitUntil` para que espere a que acabe.
+ * responder, así que el adaptador pasa aquí su `waitUntil` para que espere a que acabe.
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 

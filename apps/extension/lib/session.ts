@@ -1,8 +1,7 @@
 import { ApiError, createApi, type User } from '@estante/shared';
 import { storage } from 'wxt/utils/storage';
-import { PUBLIC_SERVER } from './public-server';
 
-const DEFAULT_SERVER = PUBLIC_SERVER || import.meta.env.WXT_SERVER_URL || 'http://localhost:3000';
+const DEFAULT_SERVER = import.meta.env.WXT_SERVER_URL || 'http://localhost:3000';
 
 /** Datos que guarda la extensión (en el almacenamiento local del navegador). */
 export const serverItem = storage.defineItem<string>('local:server', { fallback: DEFAULT_SERVER });

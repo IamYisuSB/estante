@@ -17,7 +17,7 @@ const schema = z.object({
   /** Carpeta con la web compilada. Si existe, la API también la sirve. */
   WEB_DIR: z.string().default('../web/dist'),
 
-  // ── Para la versión alojada (apps/cloud); en Docker no hace falta ninguna ──
+  // ── Para alojarlo en funciones serverless o abrirlo al público; en Docker no hace falta ninguna ──
   /** Conexión apta para funciones y para un pooler en modo transacción. */
   DB_SERVERLESS: flag,
   /** Si está, solo este correo puede crear la primera cuenta (la de administrador). */

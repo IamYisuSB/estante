@@ -21,7 +21,6 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNo
 import { api, queryClient } from '../lib/api';
 import { toast } from '../lib/toast';
 import type { SettingsSection } from '../lib/url-state';
-import { LegalLinks } from './LegalLinks';
 import { ROLE_LABEL, TeamSection } from './Team';
 import { PasswordInput } from './ui';
 
@@ -101,9 +100,6 @@ export function Settings({
             {current === 'general' && <GeneralSection mailEnabled={!!status.data?.mailEnabled} onSection={onSection} />}
             {current === 'email' && <EmailSection user={user} />}
             {current === 'team' && <TeamSection me={user} mailEnabled={!!status.data?.mailEnabled} />}
-          </div>
-          <div className="mt-10 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink/50">
-            <LegalLinks />
           </div>
         </div>
       </div>

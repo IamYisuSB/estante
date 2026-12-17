@@ -1,6 +1,5 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
-import { PUBLIC_SERVER } from './lib/public-server';
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
@@ -10,7 +9,7 @@ export default defineConfig({
   vite: () => ({ plugins: [tailwindcss()] }),
   manifest: ({ browser }) => ({
     name: 'Estante',
-    description: 'Guarda y ordena tus marcadores en carpetas, con notas y resaltados.',
+    description: 'Guarda y ordena tus marcadores en carpetas, con notas y resaltados, en tu propio servidor.',
     // Sin host_permissions: la API de Estante ya acepta peticiones de extensiones (CORS).
     permissions: ['storage', 'tabs', 'activeTab', 'scripting', 'contextMenus'],
     action: { default_title: 'Guardar en Estante' },
@@ -28,12 +27,8 @@ export default defineConfig({
         gecko: {
           id: 'estante@marcadores.personal',
           strict_min_version: '128.0',
-          // Sin servidor público, todo va solo a tu propio Estante. Con él hay que declarar qué recibe.
-          data_collection_permissions: {
-            required: PUBLIC_SERVER
-              ? ['personallyIdentifyingInfo', 'authenticationInfo', 'bookmarksInfo', 'browsingActivity', 'websiteContent']
-              : ['none'],
-          },
+          // Las páginas guardadas solo van a tu propio servidor de Estante, no a terceros.
+          data_collection_permissions: { required: ['none'] },
         },
       },
     }),
