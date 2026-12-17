@@ -15,9 +15,12 @@ import {
   refreshMetadata,
   refreshMetadataInBackground,
   registerVisit,
+  savedKey,
   setBookmarkTags,
   withTagsAndCounts,
 } from '../lib/bookmarks.js';
+import { loadLibrary, toBookmarksHtml } from '../lib/export.js';
+import { assertFetchAllowed, assertRoom } from '../lib/limits.js';
 import { domainOf, normalizeUrl } from '../lib/metadata.js';
 
 const idParam = validate('param', z.object({ id: z.uuid() }));
@@ -141,6 +144,33 @@ export const bookmarkRoutes = new Hono<AppEnv>()
     return c.json({ items, total, nextOffset });
   })
 
+  /** Descarga de toda la biblioteca: `json` (completa) o `html` (para importarla en un navegador). */
+  .get('/export', validate('query', z.object({ format: z.enum(['json', 'html']).default('json') })), async (c) => {
+    const { format } = c.req.valid('query');
+    const library = await loadLibrary(c.get('user').id);
+    const day = library.exportedAt.toISOString().slice(0, 10);
+    c.header('Content-Disposition', `attachment; filename="estante-${day}.${format}"`);
+    c.header('Cache-Control', 'no-store');
+    if (format === 'html') {
+      c.header('Content-Type', 'text/html; charset=utf-8');
+      return c.body(toBookmarksHtml(library));
+    }
+    c.header('Content-Type', 'application/json; charset=utf-8');
+    return c.body(JSON.stringify(library, null, 2));
+  })
+
+  /**
+   * Para la extensión: huellas de todo lo guardado. Con ellas sabe sin preguntar si la página abierta
+   * está en el estante, y así no manda aquí las direcciones de lo que visitas.
+   */
+  .get('/saved-keys', async (c) => {
+    const rows = await db
+      .select({ url: bookmarks.url })
+      .from(bookmarks)
+      .where(and(eq(bookmarks.userId, c.get('user').id), isNull(bookmarks.deletedAt)));
+    return c.json({ keys: rows.map((r) => savedKey(r.url)) });
+  })
+
   /** Para la extensión: ¿esta página ya está guardada? */
   .get('/lookup', validate('query', z.object({ url: urlSchema })), async (c) => {
     const userId = c.get('user').id;
@@ -154,8 +184,8 @@ export const bookmarkRoutes = new Hono<AppEnv>()
   })
 
   /**
-   * La extensión avisa de que se ha abierto una página. Si está guardada, anota la visita.
-   * Responde si la página está guardada (sirve también para la marca ✓ del icono).
+   * La extensión avisa de que se ha abierto una página guardada: anota la visita.
+   * Responde si la página está guardada.
    */
   .post('/visit', validate('json', z.object({ url: urlSchema })), async (c) => {
     const visit = await registerVisit(c.get('user').id, { url: c.req.valid('json').url.toString() });
@@ -190,6 +220,9 @@ export const bookmarkRoutes = new Hono<AppEnv>()
         .from(bookmarks)
         .where(and(eq(bookmarks.userId, userId), eq(bookmarks.url, url)))
         .limit(1);
+      if (!dup) await assertRoom(userId, 'bookmarks');
+      if (body.highlights) await assertRoom(userId, 'highlights', body.highlights.length);
+      if (body.fetchMetadata) await assertFetchAllowed(userId);
       // Si estaba en la papelera, se descarta la copia vieja y se guarda de nuevo.
       if (dup?.deletedAt) await db.delete(bookmarks).where(eq(bookmarks.id, dup.id));
       else if (dup) {
@@ -334,6 +367,7 @@ export const bookmarkRoutes = new Hono<AppEnv>()
     const userId = c.get('user').id;
     const { id } = c.req.valid('param');
     const current = await getBookmarkDetail(userId, id);
+    await assertFetchAllowed(userId);
     try {
       await refreshMetadata(id, current.url, true);
     } catch (err) {
@@ -357,6 +391,7 @@ export const bookmarkRoutes = new Hono<AppEnv>()
       const userId = c.get('user').id;
       const { id } = c.req.valid('param');
       await getBookmarkDetail(userId, id);
+      await assertRoom(userId, 'highlights');
       const [hl] = await db
         .insert(highlights)
         .values({ userId, bookmarkId: id, text: c.req.valid('json').text })

@@ -1,6 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import { and, eq, gt, inArray, ne, sql } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import type { Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
@@ -8,6 +8,7 @@ import { HTTPException } from 'hono/http-exception';
 import { db } from '../db/index.js';
 import { passwordTokens, sessions, users } from '../db/schema.js';
 import { isProd } from '../env.js';
+import { clearHits, hit, hits } from './rate-limit.js';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
@@ -99,6 +100,15 @@ export const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
   await next();
 });
 
+/** ¿Quedaría la instancia sin ningún administrador si este usuario deja de serlo? */
+export async function isLastAdmin(userId: string) {
+  const [row] = await db
+    .select({ value: count() })
+    .from(users)
+    .where(and(eq(users.role, 'admin'), ne(users.id, userId)));
+  return row!.value === 0;
+}
+
 /** Cierra todas las sesiones de un usuario, menos la indicada (p. ej. al cambiar la contraseña). */
 export async function destroyUserSessions(userId: string, exceptSessionId?: string) {
   await db
@@ -151,37 +161,27 @@ export async function deletePasswordTokens(userId: string, kinds?: TokenKind[]) 
     .where(kinds ? and(eq(passwordTokens.userId, userId), inArray(passwordTokens.kind, kinds)) : eq(passwordTokens.userId, userId));
 }
 
-// ── Límite de intentos de login (en memoria, suficiente para una instancia) ──
+// ── Límite de intentos de login ───────────────────────────────────────────
 
-const attempts = new Map<string, { count: number; resetAt: number }>();
 const MAX_ATTEMPTS = 10;
 const WINDOW_MS = 15 * 60 * 1000;
+const loginKey = (ip: string) => `login:${ip}`;
 
 export function clientIp(c: Context) {
   return c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || c.req.header('x-real-ip') || 'local';
 }
 
-export function checkLoginLimit(ip: string) {
-  const entry = attempts.get(ip);
-  if (entry && entry.resetAt > Date.now() && entry.count >= MAX_ATTEMPTS) {
+export async function checkLoginLimit(ip: string) {
+  if ((await hits(loginKey(ip))) >= MAX_ATTEMPTS) {
     throw new HTTPException(429, { message: 'Demasiados intentos, prueba más tarde' });
   }
 }
 
 /** Anota un fallo. Devuelve true justo cuando esa IP queda bloqueada. */
-export function registerFailedLogin(ip: string) {
-  const now = Date.now();
-  const entry = attempts.get(ip);
-  if (!entry || entry.resetAt < now) {
-    attempts.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-    return false;
-  }
-  entry.count++;
-  return entry.count === MAX_ATTEMPTS;
+export async function registerFailedLogin(ip: string) {
+  return (await hit(loginKey(ip), WINDOW_MS)) === MAX_ATTEMPTS;
 }
 
 export const LOGIN_BLOCK_MINUTES = WINDOW_MS / 60_000;
 
-export function clearLoginAttempts(ip: string) {
-  attempts.delete(ip);
-}
+export const clearLoginAttempts = (ip: string) => clearHits(loginKey(ip));

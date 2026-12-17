@@ -1,6 +1,7 @@
 import { ApiError } from '@estante/shared';
 import { browser, type Browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
+import { forgetSaved, isSaved } from '../lib/saved';
 import { getApi, lastFolderItem, tokenItem } from '../lib/session';
 import { isSavable } from '../lib/tabs';
 
@@ -56,14 +57,17 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((msg: unknown) => {
     const m = msg as { type?: string; tabId?: number };
     if (m?.type === 'saved' && m.tabId !== undefined) {
-      browser.tabs.get(m.tabId).then((t) => updateBadge(m.tabId!, t.url)).catch(() => {});
+      forgetSaved().then(() => browser.tabs.get(m.tabId!)).then((t) => updateBadge(m.tabId!, t.url)).catch(() => {});
     }
     // Se borró o archivó algo desde el panel: revisar la pestaña activa de cada ventana.
     if (m?.type === 'refresh-badges') {
-      browser.tabs.query({ active: true }).then((tabs) => tabs.forEach((t) => t.id !== undefined && updateBadge(t.id, t.url)));
+      forgetSaved().then(() => browser.tabs.query({ active: true })).then((tabs) => tabs.forEach((t) => t.id !== undefined && updateBadge(t.id, t.url)));
     }
   });
-  tokenItem.watch(() => browser.action.setBadgeText({ text: '' }));
+  tokenItem.watch(() => {
+    void forgetSaved();
+    void browser.action.setBadgeText({ text: '' });
+  });
 });
 
 async function savePage(url: string, title?: string, favIconUrl?: string) {
@@ -80,6 +84,7 @@ async function savePage(url: string, title?: string, favIconUrl?: string) {
     // Ya estaba guardada: no es un error para el usuario.
     if (!(err instanceof ApiError && err.status === 409)) throw err;
   }
+  await forgetSaved();
 }
 
 /** Añade el texto como resaltado; si la página aún no está guardada, la guarda con él. */
@@ -97,6 +102,7 @@ async function saveHighlight(url: string, text: string, tab?: Browser.tabs.Tab) 
     folderId: await lastFolderItem.getValue(),
     highlights: [text],
   });
+  await forgetSaved();
 }
 
 /** Marca ✓ si la página está guardada. Con `visit`, además anota la visita en Estante. */
@@ -106,11 +112,12 @@ async function updateBadge(tabId: number, url?: string, opts: { visit?: boolean 
       await browser.action.setBadgeText({ tabId, text: '' });
       return;
     }
-    const api = await getApi();
-    const bookmark = opts.visit ? (await api.bookmarks.visitUrl(url!)).saved : (await api.bookmarks.lookup(url!)).bookmark;
+    // Solo se avisa al servidor si la página está guardada; las demás no salen del navegador.
+    const saved = await isSaved(url!);
+    if (saved && opts.visit) (await getApi()).bookmarks.visitUrl(url!).catch(() => {});
     await browser.action.setBadgeBackgroundColor({ tabId, color: '#FFC601' });
     if (browser.action.setBadgeTextColor) await browser.action.setBadgeTextColor({ tabId, color: '#0A0A0A' });
-    await browser.action.setBadgeText({ tabId, text: bookmark ? '✓' : '' });
+    await browser.action.setBadgeText({ tabId, text: saved ? '✓' : '' });
   } catch {
     // Servidor caído o sin sesión: sin marca.
   }

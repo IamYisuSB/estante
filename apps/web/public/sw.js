@@ -24,7 +24,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          // Las páginas sueltas (privacidad.html…) no son la app: no deben ocupar su copia.
+          if (res.ok && !url.pathname.endsWith('.html')) {
             const copy = res.clone();
             caches.open(CACHE).then((c) => c.put('/', copy));
           }

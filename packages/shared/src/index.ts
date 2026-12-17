@@ -29,6 +29,9 @@ export type AppSettings = {
   registrationOpen: boolean;
   /** Las cuentas nuevas tienen que confirmar su correo antes de entrar. */
   requireEmailVerification: boolean;
+  /** Topes para el registro abierto. 0 = sin límite. */
+  maxUsers: number;
+  maxBookmarksPerUser: number;
   smtp: (SmtpSettings & { hasPassword: boolean }) | null;
 };
 
@@ -183,6 +186,8 @@ export function createApi(opts: ApiOptions = {}) {
       logout: () => request<void>('POST', '/auth/logout'),
       updateMe: (data: { name?: string; email?: string; currentPassword?: string; newPassword?: string }) =>
         request<{ user: User; verificationSent?: boolean }>('PATCH', '/auth/me', data),
+      /** Borra la propia cuenta y toda su biblioteca. Con doble factor pide también `code`. */
+      deleteMe: (password: string, code?: string) => request<void>('POST', '/auth/me/delete', { password, code: code || undefined }),
       forgot: (email: string) => request<void>('POST', '/auth/forgot', { email }),
       checkReset: (token: string) =>
         request<{ email: string; name: string; kind: 'reset' | 'invite' }>('GET', `/auth/reset/${encodeURIComponent(token)}`),
@@ -240,6 +245,10 @@ export function createApi(opts: ApiOptions = {}) {
           `/bookmarks${toQuery({ ...q, recursive: q.recursive === false ? 'false' : undefined })}`,
         ),
       get: (id: string) => request<{ bookmark: BookmarkDetail }>('GET', `/bookmarks/${id}`),
+      /** Huellas de las páginas guardadas (para la extensión). */
+      savedKeys: () => request<{ keys: string[] }>('GET', '/bookmarks/saved-keys'),
+      /** Dirección para descargar toda la biblioteca (con la cookie de la web). */
+      exportUrl: (format: 'json' | 'html') => `${base}/bookmarks/export?format=${format}`,
       lookup: (url: string) =>
         request<{ bookmark: BookmarkDetail | null }>('GET', `/bookmarks/lookup${toQuery({ url })}`),
       create: (data: NewBookmark) => request<{ bookmark: BookmarkDetail }>('POST', '/bookmarks', data),

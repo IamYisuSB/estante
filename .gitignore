@@ -4,3 +4,6 @@ dist
 .wxt
 .env
 *.log
+
+# Local Netlify folder
+.netlify

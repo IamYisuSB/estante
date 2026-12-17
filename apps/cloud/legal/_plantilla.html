@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{{TITULO}} · Estante</title>
+    <style>
+      :root { color-scheme: light dark; --ink: #0a0a0a; --bg: #fbfaf7; --line: #e5e2dc; }
+      @media (prefers-color-scheme: dark) { :root { --ink: #ece9e2; --bg: #1b1a18; --line: #3a3834; } }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.65 system-ui, sans-serif; }
+      main { max-width: 680px; margin: 0 auto; padding: 48px 20px 80px; }
+      h1, h2 { font-family: Georgia, serif; line-height: 1.25; }
+      h1 { font-size: 32px; margin: 24px 0 4px; }
+      h2 { font-size: 20px; margin: 36px 0 8px; }
+      .date { opacity: .6; font-size: 14px; }
+      a { color: inherit; text-decoration-color: #ffc601; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+      li { margin: 6px 0; }
+      table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+      th, td { border-bottom: 1px solid var(--line); padding: 9px 12px 9px 0; text-align: left; vertical-align: top; }
+      nav { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
+      .scroll { overflow-x: auto; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="/">← Estante</a>
+{{CONTENIDO}}
+      <nav aria-label="Páginas legales">
+        <a href="/aviso-legal.html">Aviso legal</a>
+        <a href="/privacidad.html">Privacidad</a>
+        <a href="/cookies.html">Cookies</a>
+        <a href="/terminos.html">Términos de uso</a>
+      </nav>
+    </main>
+  </body>
+</html>

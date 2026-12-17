@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { and, count, eq, ne, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import {
   deletePasswordTokens,
   destroyUserSessions,
   hashPassword,
+  isLastAdmin,
   requireAdmin,
   requireAuth,
   type AppEnv,
@@ -32,15 +33,6 @@ const publicUser = {
   emailVerified: sql<boolean>`${users.emailVerifiedAt} is not null`,
   createdAt: users.createdAt,
 };
-
-/** ¿Quedaría la instancia sin ningún administrador si este usuario deja de serlo? */
-async function isLastAdmin(userId: string) {
-  const [{ value }] = await db
-    .select({ value: count() })
-    .from(users)
-    .where(and(eq(users.role, 'admin'), ne(users.id, userId)));
-  return value === 0;
-}
 
 async function loadUser(id: string) {
   const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
@@ -291,6 +283,9 @@ export const adminRoutes = new Hono<AppEnv>()
           .optional(),
         registrationOpen: z.boolean().optional(),
         requireEmailVerification: z.boolean().optional(),
+        /** 0 = sin límite */
+        maxUsers: z.number().int().min(0).max(1_000_000).optional(),
+        maxBookmarksPerUser: z.number().int().min(0).max(1_000_000).optional(),
         /** null = quitar la configuración de correo */
         smtp: smtpSchema.nullable().optional(),
       }),

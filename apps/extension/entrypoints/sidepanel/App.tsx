@@ -16,6 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { browser } from 'wxt/browser';
 import { Brand, errorText, Favicon, FolderSelect, Thumb, useStored, ThemeButton } from '../../components/common';
 import { NewFolder } from '../../components/NewFolder';
+import { forgetSaved, isSaved } from '../../lib/saved';
 import { getApi, lastFolderItem, logout, panelFolderItem, webUrl } from '../../lib/session';
 import { getCurrentPage, isSavable, openTab, type PageInfo } from '../../lib/tabs';
 
@@ -309,7 +310,8 @@ function SaveCurrent({ folderId, folderName }: { folderId: string | null; folder
   const savable = isSavable(page?.url);
   const lookup = useQuery({
     queryKey: ['lookup', page?.url],
-    queryFn: async () => (await getApi()).bookmarks.lookup(page!.url),
+    // El panel sigue tu pestaña: solo pregunta al servidor por las páginas que ya están guardadas.
+    queryFn: async () => ((await isSaved(page!.url)) ? (await getApi()).bookmarks.lookup(page!.url) : { bookmark: null }),
     enabled: savable,
   });
   const saved = lookup.data?.bookmark;
@@ -328,7 +330,7 @@ function SaveCurrent({ folderId, folderName }: { folderId: string | null; folder
         faviconUrl: page.favIconUrl?.startsWith('http') ? page.favIconUrl : undefined,
         folderId,
       });
-      await lastFolderItem.setValue(folderId);
+      await Promise.all([lastFolderItem.setValue(folderId), forgetSaved()]);
       browser.runtime.sendMessage({ type: 'saved', tabId: page.tabId }).catch(() => {});
       await qc.invalidateQueries();
       setTimeout(() => qc.invalidateQueries({ queryKey: ['bookmarks'] }), 3500); // título e imagen llegan después

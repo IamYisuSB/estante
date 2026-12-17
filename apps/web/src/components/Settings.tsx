@@ -20,6 +20,7 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNo
 import { api, queryClient } from '../lib/api';
 import { toast } from '../lib/toast';
 import type { SettingsSection } from '../lib/url-state';
+import { LegalLinks } from './LegalLinks';
 import { ROLE_LABEL, TeamSection } from './Team';
 import { PasswordInput } from './ui';
 
@@ -80,13 +81,24 @@ export function Settings({
             {items.find((n) => n.id === current)?.label}
           </h1>
           <div className="mt-6">
-            {current === 'profile' && <ProfileSection user={user} />}
+            {current === 'profile' && (
+              <>
+                <ProfileSection user={user} />
+                <div className="pt-7">
+                  <ExportBlock />
+                  <DeleteAccountBlock user={user} />
+                </div>
+              </>
+            )}
             {current === 'security' && <SecuritySection user={user} />}
             {current === 'notifications' && <NotificationsSection user={user} onSection={onSection} />}
             {current === 'appearance' && <AppearanceSection />}
             {current === 'general' && <GeneralSection mailEnabled={!!status.data?.mailEnabled} onSection={onSection} />}
             {current === 'email' && <EmailSection user={user} />}
             {current === 'team' && <TeamSection me={user} mailEnabled={!!status.data?.mailEnabled} />}
+          </div>
+          <div className="mt-10 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink/50">
+            <LegalLinks />
           </div>
         </div>
       </div>
@@ -179,6 +191,76 @@ function ProfileSection({ user }: { user: User }) {
         </div>
       </Block>
     </form>
+  );
+}
+
+function ExportBlock() {
+  return (
+    <Block
+      title="Descargar mis marcadores"
+      text="Una copia de tu biblioteca. El HTML se puede importar en Chrome, Firefox, Edge o Safari; el JSON lo lleva todo: carpetas, etiquetas, notas, resaltados y papelera."
+    >
+      <div className="flex flex-wrap gap-2">
+        {(['html', 'json'] as const).map((format) => (
+          <a key={format} className="btn" href={api.bookmarks.exportUrl(format)} download>
+            <DownloadSimpleIcon size={15} /> {format.toUpperCase()}
+          </a>
+        ))}
+      </div>
+    </Block>
+  );
+}
+
+function DeleteAccountBlock({ user }: { user: User }) {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.auth.deleteMe(password, code);
+      queryClient.clear();
+      sessionStorage.setItem('estante:login-notice', 'Tu cuenta y tus marcadores se han borrado.');
+      location.href = '/';
+    } catch (err) {
+      toast.error(err);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Block
+      title="Borrar mi cuenta"
+      text="Se borran para siempre tu cuenta, tus marcadores, carpetas, etiquetas y notas. No se puede deshacer: descarga antes una copia si la quieres."
+    >
+      {open ? (
+        <form onSubmit={submit} className="space-y-3">
+          <Field label="Tu contraseña" htmlFor="d-pass">
+            <PasswordInput id="d-pass" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
+          </Field>
+          {user.twoFactor && (
+            <Field label="Código de verificación" htmlFor="d-code" hint="De tu app de autenticación, o uno de recuperación.">
+              <input id="d-code" className="input" autoComplete="one-time-code" maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} required />
+            </Field>
+          )}
+          <div className="flex gap-2">
+            <button type="button" className="btn" onClick={() => (setOpen(false), setPassword(''), setCode(''))}>
+              Cancelar
+            </button>
+            <button className="btn btn-danger" disabled={busy}>
+              {busy ? 'Borrando…' : 'Borrar mi cuenta para siempre'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button className="btn btn-danger" onClick={() => setOpen(true)}>
+          Borrar mi cuenta…
+        </button>
+      )}
+    </Block>
   );
 }
 
@@ -685,6 +767,8 @@ function GeneralForm({
   const [url, setUrl] = useState(initial.publicUrl);
   const [open, setOpen] = useState(initial.registrationOpen);
   const [verify, setVerify] = useState(initial.requireEmailVerification);
+  const [maxUsers, setMaxUsers] = useState(String(initial.maxUsers || ''));
+  const [maxBookmarks, setMaxBookmarks] = useState(String(initial.maxBookmarksPerUser || ''));
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -692,7 +776,14 @@ function GeneralForm({
     setBusy(true);
     try {
       await saveSettings(
-        { instanceName: name.trim(), publicUrl: url.trim(), registrationOpen: open, requireEmailVerification: verify },
+        {
+          instanceName: name.trim(),
+          publicUrl: url.trim(),
+          registrationOpen: open,
+          requireEmailVerification: verify,
+          maxUsers: Number(maxUsers),
+          maxBookmarksPerUser: Number(maxBookmarks),
+        },
         'Ajustes guardados',
       );
     } catch (err) {
@@ -763,6 +854,16 @@ function GeneralForm({
             </span>
           </span>
         </label>
+      </Block>
+      <Block title="Límites" text="Para que nadie llene el servidor si el registro está abierto. Vacío = sin límite.">
+        <div className="space-y-4">
+          <Field label="Cuentas como máximo" htmlFor="g-users" hint="Al llegar, el registro se cierra solo. Desde Equipo puedes seguir añadiendo gente.">
+            <input id="g-users" type="number" min={0} max={1000000} className="input" placeholder="Sin límite" value={maxUsers} onChange={(e) => setMaxUsers(e.target.value)} />
+          </Field>
+          <Field label="Marcadores por cuenta" htmlFor="g-marks" hint="Cuenta también la papelera. Se aplica a todo el mundo, incluidos los administradores.">
+            <input id="g-marks" type="number" min={0} max={1000000} className="input" placeholder="Sin límite" value={maxBookmarks} onChange={(e) => setMaxBookmarks(e.target.value)} />
+          </Field>
+        </div>
       </Block>
       <button className="btn btn-primary mt-6" disabled={busy}>
         {busy ? 'Guardando…' : 'Guardar'}

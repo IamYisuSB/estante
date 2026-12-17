@@ -7,6 +7,7 @@ import { db } from '../db/index.js';
 import { bookmarks, folders } from '../db/schema.js';
 import { requireAuth, type AppEnv } from '../lib/auth.js';
 import { assertFolder, folderSubtree } from '../lib/bookmarks.js';
+import { assertRoom } from '../lib/limits.js';
 
 const idParam = validate('param', z.object({ id: z.uuid() }));
 
@@ -64,6 +65,7 @@ export const folderRoutes = new Hono<AppEnv>()
       const userId = c.get('user').id;
       const { name, parentId, icon } = c.req.valid('json');
       if (parentId) await assertFolder(userId, parentId);
+      await assertRoom(userId, 'folders');
 
       const [{ next }] = await db
         .select({ next: sql<number>`coalesce(max(${folders.position}) + 1, 0)::int` })

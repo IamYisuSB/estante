@@ -55,6 +55,7 @@ apps/
   api/        Hono + Drizzle + PostgreSQL (en producción sirve también la web)
   web/        React + Vite + Tailwind + TanStack Query. También es la app de Android (PWA)
   extension/  WXT + React: popup, panel lateral y menú del clic derecho (Chrome, Edge, Firefox)
+  cloud/      La misma API y web alojadas en Netlify + Supabase, para ofrecerlo a más gente (ver su README)
 packages/
   shared/     Tipos y cliente de la API, comunes a la web y la extensión
 ```
@@ -97,7 +98,8 @@ Actualizar: `docker compose pull && docker compose up -d` (las migraciones se ap
 
 Todo está en el menú de tu cuenta → **Ajustes**:
 
-- **Perfil** y **Seguridad**: nombre, email, contraseña y **verificación en dos pasos** (TOTP: Google
+- **Perfil**: nombre y email, **descargar tus marcadores** (HTML para cualquier navegador o JSON completo) y borrar tu cuenta.
+- **Seguridad**: contraseña y **verificación en dos pasos** (TOTP: Google
   Authenticator, Aegis, 1Password, Bitwarden…) con 10 códigos de recuperación. La pide también la extensión.
 - **Notificaciones**: avisos por correo que cada cual enciende o apaga: inicio de sesión desde un dispositivo
   nuevo y cambios de seguridad (contraseña, correo, doble factor). Los administradores tienen además: cuentas
@@ -105,7 +107,8 @@ Todo está en el menú de tu cuenta → **Ajustes**:
 - **Apariencia**: claro, oscuro o como el sistema.
 - *(admin)* **General**: nombre de la instancia, dirección pública (para los enlaces de los correos) y si el
   registro está abierto. `ALLOW_REGISTRATION` solo da el valor inicial; después manda lo que pongas aquí. También
-  si las cuentas nuevas tienen que **confirmar su correo** antes de entrar (los administradores nunca se quedan fuera).
+  si las cuentas nuevas tienen que **confirmar su correo** antes de entrar (los administradores nunca se quedan fuera)
+  y los topes de cuentas y de marcadores por cuenta.
 - *(admin)* **Correo**: servidor SMTP, con botón para mandar un correo de prueba. Activa «¿Olvidaste tu
   contraseña?» y las invitaciones por correo.
 - *(admin)* **Equipo**: añadir gente (con un enlace para que elija su contraseña, por correo o con contraseña), cambiar su email o su rol,
@@ -196,7 +199,8 @@ El servidor por defecto sale de `apps/extension/.env` (`WXT_SERVER_URL`).
   seleccionado como resaltado. Si ya estaba guardada, permite editarla.
 - **Panel lateral** (botón del popup o `Alt+Shift+E`): la biblioteca por carpeta, con búsqueda y etiquetas.
 - **Clic derecho**: «Guardar página», «Guardar enlace» y «Guardar resaltado en Estante».
-- El icono muestra **✓** cuando la página actual ya está en tu estante.
+- El icono muestra **✓** cuando la página actual ya está en tu estante. Lo comprueba en tu navegador, con una lista de
+  huellas de lo guardado: las direcciones de las demás páginas que visitas no se mandan al servidor.
 
 Instalar para uso diario (descargas en [Releases](https://github.com/IamYisuSB/estante/releases/latest)):
 
@@ -227,6 +231,7 @@ Los errores siempre son `{ "error": "mensaje" }`.
 | POST | `/api/auth/logout` | Cierra la sesión actual |
 | GET | `/api/auth/me` | Usuario actual (`role`: `admin` o `member`) |
 | PATCH | `/api/auth/me` | `{ name?, email?, currentPassword?, newPassword? }`. Email y contraseña piden la actual |
+| POST | `/api/auth/me/delete` | `{ password, code? }` borra la propia cuenta y su biblioteca (el único admin no puede) |
 | GET | `/api/auth/2fa` | `{ enabled, recoveryCodesLeft }` |
 | POST | `/api/auth/2fa/setup` | `{ password }` → `{ secret, uri, qr }` (QR en SVG) |
 | POST | `/api/auth/2fa/enable` | `{ code }` → `{ recoveryCodes }` |
@@ -243,7 +248,7 @@ Los errores siempre son `{ "error": "mensaje" }`.
 | PATCH | `/api/admin/users/:id` | *(admin)* `{ name?, email?, role?, password? }`. Siempre queda al menos un admin |
 | DELETE | `/api/admin/users/:id/2fa` | *(admin)* Quita el doble factor de esa cuenta |
 | POST | `/api/admin/users/:id/verify`, `/api/admin/users/:id/verification-email` | *(admin)* Dar el correo por confirmado / reenviar el enlace |
-| GET/PATCH | `/api/admin/settings` | *(admin)* `{ instanceName, publicUrl, registrationOpen, requireEmailVerification, smtp }` |
+| GET/PATCH | `/api/admin/settings` | *(admin)* `{ instanceName, publicUrl, registrationOpen, requireEmailVerification, maxUsers, maxBookmarksPerUser, smtp }` |
 | POST | `/api/admin/settings/test-email` | *(admin)* `{ to?, smtp? }` manda un correo de prueba |
 | DELETE | `/api/admin/users/:id` | *(admin)* Borra la cuenta y toda su biblioteca (no la tuya) |
 | GET | `/api/folders` | Carpetas (lista plana con `parentId` y `count`) + `totals { all, unfiled, archived }` |
@@ -251,6 +256,8 @@ Los errores siempre son `{ "error": "mensaje" }`.
 | PATCH | `/api/folders/:id` | `{ name?, parentId?, icon?, position? }` (impide ciclos) |
 | DELETE | `/api/folders/:id` | Borra con subcarpetas; los marcadores pasan a "Sin carpeta" |
 | GET | `/api/bookmarks` | Listado con filtros (ver abajo) → `{ items, total, nextOffset }` |
+| GET | `/api/bookmarks/export?format=` | Descarga toda la biblioteca: `json` o `html` |
+| GET | `/api/bookmarks/saved-keys` | Huellas de las páginas guardadas (para la extensión) |
 | GET | `/api/bookmarks/lookup?url=` | ¿Esta página ya está guardada? |
 | POST | `/api/bookmarks` | `{ url, title?, folderId?, note?, tags?, highlights?, faviconUrl? }`. 409 si la URL ya existe |
 | GET | `/api/bookmarks/:id` | Detalle con etiquetas y resaltados |

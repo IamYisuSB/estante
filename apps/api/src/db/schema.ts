@@ -52,6 +52,13 @@ export const settings = pgTable('settings', {
   updatedAt: updatedAt(),
 });
 
+/** Contadores para frenar abusos (intentos de entrada, registros…). La clave dice qué y de quién. */
+export const rateLimits = pgTable('rate_limits', {
+  key: text().primaryKey(),
+  count: integer().notNull(),
+  resetAt: timestamp({ withTimezone: true }).notNull(),
+});
+
 /** Enlaces de un solo uso: elegir contraseña (olvido o invitación) o verificar el correo. El id es el SHA-256 del token. */
 export const passwordTokens = pgTable(
   'password_tokens',

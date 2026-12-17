@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { z } from 'zod';
 import { db } from '../db/index.js';
 import { sessions, users } from '../db/schema.js';
+import { env } from '../env.js';
 import {
   checkLoginLimit,
   clearLoginAttempts,
@@ -16,6 +17,7 @@ import {
   destroyUserSessions,
   findPasswordToken,
   hashPassword,
+  isLastAdmin,
   LOGIN_BLOCK_MINUTES,
   registerFailedLogin,
   requireAuth,
@@ -33,6 +35,7 @@ import {
   sendVerificationMail,
   verificationRequired,
 } from '../lib/notify.js';
+import { hit } from '../lib/rate-limit.js';
 import { baseUrl, getSettings } from '../lib/settings.js';
 import {
   generateRecoveryCodes,
@@ -45,6 +48,12 @@ import { validate } from '../lib/validate.js';
 
 const email = z.email().transform((v) => v.trim().toLowerCase());
 const password = z.string().min(8).max(200);
+
+/** Registros por hora desde una misma conexión. */
+const REGISTER_MAX = 10;
+const REGISTER_WINDOW_MS = 60 * 60 * 1000;
+
+const isFull = (s: { maxUsers: number }, accounts: number) => s.maxUsers > 0 && accounts >= s.maxUsers;
 
 const publicUser = {
   id: users.id,
@@ -62,8 +71,8 @@ const toAuthUser = (u: Pick<UserRow, 'id' | 'email' | 'name' | 'role' | 'totpEna
 });
 
 /** Fallo de entrada; si con este la IP queda bloqueada, avisa a los administradores. */
-function failedLogin(ip: string, email?: string) {
-  if (registerFailedLogin(ip)) notifyLoginBlocked(ip, email, LOGIN_BLOCK_MINUTES);
+async function failedLogin(ip: string, email?: string) {
+  if (await registerFailedLogin(ip)) notifyLoginBlocked(ip, email, LOGIN_BLOCK_MINUTES);
 }
 
 /** Los administradores nunca se quedan fuera por no haber verificado el correo. */
@@ -107,7 +116,7 @@ export const authRoutes = new Hono<AppEnv>()
     const [{ value }] = await db.select({ value: count() }).from(users);
     const s = await getSettings();
     return c.json({
-      registrationOpen: value === 0 || s.registrationOpen,
+      registrationOpen: value === 0 || (s.registrationOpen && !isFull(s, value)),
       instanceName: s.instanceName,
       /** Hay correo configurado: se puede ofrecer "¿Olvidaste tu contraseña?". */
       mailEnabled: await mailEnabled(),
@@ -124,10 +133,21 @@ export const authRoutes = new Hono<AppEnv>()
       if (value > 0 && !(await getSettings()).registrationOpen) {
         throw new HTTPException(403, { message: 'El registro está cerrado' });
       }
+      const first = value === 0;
+      if (first && env.ADMIN_EMAIL && body.email !== env.ADMIN_EMAIL) {
+        throw new HTTPException(403, { message: 'El servicio todavía no está abierto' });
+      }
+      if (!first) {
+        if (isFull(await getSettings(), value)) {
+          throw new HTTPException(403, { message: 'Ahora mismo no quedan plazas. Prueba más adelante.' });
+        }
+        if ((await hit(`register:${clientIp(c)}`, REGISTER_WINDOW_MS)) > REGISTER_MAX) {
+          throw new HTTPException(429, { message: 'Demasiadas cuentas nuevas desde tu conexión. Prueba dentro de una hora.' });
+        }
+      }
       const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, body.email));
       if (existing) throw new HTTPException(409, { message: 'Ese email ya tiene cuenta' });
 
-      const first = value === 0;
       const verify = !first && (await verificationRequired());
       const [user] = await db
         .insert(users)
@@ -167,11 +187,11 @@ export const authRoutes = new Hono<AppEnv>()
     validate('json', z.object({ email, password: z.string().min(1), code: z.string().trim().max(40).optional() })),
     async (c) => {
       const ip = clientIp(c);
-      checkLoginLimit(ip);
+      await checkLoginLimit(ip);
       const { email, password, code } = c.req.valid('json');
       const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
       if (!user || !(await verifyPassword(password, user.passwordHash))) {
-        failedLogin(ip, email);
+        await failedLogin(ip, email);
         throw new HTTPException(401, { message: 'Email o contraseña incorrectos' });
       }
       if (mustVerify(user) && (await verificationRequired())) {
@@ -183,11 +203,11 @@ export const authRoutes = new Hono<AppEnv>()
       if (user.totpEnabledAt) {
         if (!code) return c.json({ error: 'Escribe el código de tu app de autenticación', twoFactor: true }, 401);
         if (!(await checkSecondFactor(user, code))) {
-          failedLogin(ip, email);
+          await failedLogin(ip, email);
           return c.json({ error: 'El código no es correcto', twoFactor: true }, 401);
         }
       }
-      clearLoginAttempts(ip);
+      await clearLoginAttempts(ip);
       const userAgent = c.req.header('user-agent')?.slice(0, 300);
       // ¿Ya había una sesión abierta desde este mismo navegador?
       const [known] = await db
@@ -268,6 +288,27 @@ export const authRoutes = new Hono<AppEnv>()
     },
   )
 
+  /** Borra la propia cuenta con toda su biblioteca (en cascada). No se puede deshacer. */
+  .post(
+    '/me/delete',
+    requireAuth,
+    validate('json', z.object({ password: z.string(), code: z.string().trim().max(40).optional() })),
+    async (c) => {
+      const me = await loadUser(c.get('user').id);
+      const body = c.req.valid('json');
+      await requirePassword(me, body.password);
+      if (me.totpEnabledAt && !(await checkSecondFactor(me, body.code ?? ''))) {
+        throw new HTTPException(400, { message: 'El código no es correcto' });
+      }
+      if (me.role === 'admin' && (await isLastAdmin(me.id))) {
+        throw new HTTPException(400, { message: 'Eres la única persona administradora: nombra a otra antes de borrar tu cuenta' });
+      }
+      await db.delete(users).where(eq(users.id, me.id));
+      await destroySession(c, c.get('sessionId'));
+      return c.body(null, 204);
+    },
+  )
+
   // ── Doble factor ─────────────────────────────────────────────────────────
 
   .get('/2fa', requireAuth, async (c) => {
@@ -338,8 +379,8 @@ export const authRoutes = new Hono<AppEnv>()
   /** Manda un enlace para elegir contraseña. Responde igual exista o no la cuenta. */
   .post('/forgot', validate('json', z.object({ email })), async (c) => {
     const ip = clientIp(c);
-    checkLoginLimit(ip);
-    failedLogin(ip, c.req.valid('json').email); // cuenta como intento, para que no se pueda usar para mandar spam
+    await checkLoginLimit(ip);
+    await failedLogin(ip, c.req.valid('json').email); // cuenta como intento, para que no se pueda usar para mandar spam
     if (!(await mailEnabled())) throw new HTTPException(400, { message: 'Este servidor no tiene el correo configurado' });
     const [user] = await db.select().from(users).where(eq(users.email, c.req.valid('json').email)).limit(1);
     if (user) {
@@ -399,16 +440,16 @@ export const authRoutes = new Hono<AppEnv>()
   /** Vuelve a mandar el enlace. Pide la contraseña para que no se pueda usar para mandar correos a cualquiera. */
   .post('/verify/resend', validate('json', z.object({ email, password: z.string().min(1) })), async (c) => {
     const ip = clientIp(c);
-    checkLoginLimit(ip);
+    await checkLoginLimit(ip);
     const body = c.req.valid('json');
     const [user] = await db.select().from(users).where(eq(users.email, body.email)).limit(1);
     if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
-      failedLogin(ip, body.email);
+      await failedLogin(ip, body.email);
       throw new HTTPException(401, { message: 'Email o contraseña incorrectos' });
     }
     if (user.emailVerifiedAt) return c.body(null, 204);
     // También cuenta como intento: limita cuántos correos se pueden pedir.
-    failedLogin(ip, body.email);
+    await failedLogin(ip, body.email);
     try {
       await sendVerificationMail(user, c.req.url);
     } catch (err) {

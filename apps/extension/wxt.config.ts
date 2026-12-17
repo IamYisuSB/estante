@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'wxt';
+import { PUBLIC_SERVER } from './lib/public-server';
 
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
@@ -27,8 +28,12 @@ export default defineConfig({
         gecko: {
           id: 'estante@marcadores.personal',
           strict_min_version: '128.0',
-          // Las páginas guardadas solo van a tu propio servidor de Estante, no a terceros.
-          data_collection_permissions: { required: ['none'] },
+          // Sin servidor público, todo va solo a tu propio Estante. Con él hay que declarar qué recibe.
+          data_collection_permissions: {
+            required: PUBLIC_SERVER
+              ? ['personallyIdentifyingInfo', 'authenticationInfo', 'bookmarksInfo', 'browsingActivity', 'websiteContent']
+              : ['none'],
+          },
         },
       },
     }),

@@ -24,8 +24,11 @@ const api = new Hono()
   .route('/tags', tagRoutes)
   .route('/highlights', highlightRoutes);
 
+/** Al log va la ruta sin parámetros (llevan búsquedas y páginas) ni el código de los enlaces de contraseña. */
+const logLine = (line: string) => console.log(line.replace(/\?\S*/, '').replace(/(\/auth\/reset\/)\S+/, '$1…'));
+
 export const app = new Hono()
-  .use(logger())
+  .use(logger(logLine))
   .use(secureHeaders())
   .use(
     '/api/*',
@@ -34,6 +37,8 @@ export const app = new Hono()
       credentials: true,
       allowHeaders: ['Content-Type', 'Authorization'],
       allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      // El navegador recuerda el permiso y no lo pregunta antes de cada llamada de la extensión.
+      maxAge: 7200,
     }),
   )
   .route('/api', api);

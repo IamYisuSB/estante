@@ -1,10 +1,15 @@
+import { createHash } from 'node:crypto';
 import { and, eq, inArray, sql, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db, type Tx } from '../db/index.js';
 import { bookmarks, bookmarkTags, folders, highlights, tags } from '../db/schema.js';
+import { background } from './background.js';
 import { fetchMetadata } from './metadata.js';
 
 type DbLike = typeof db | Tx;
+
+/** Huella corta de una URL guardada. La extensión calcula la misma (apps/extension/lib/saved.ts). */
+export const savedKey = (url: string) => createHash('sha256').update(url).digest('base64url').slice(0, 12);
 
 export const normalizeTag = (name: string) => name.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-');
 
@@ -140,9 +145,10 @@ export async function refreshMetadata(id: string, url: string, overwriteTitle: b
 
 /** Igual que refreshMetadata pero sin esperar ni romper si falla. */
 export function refreshMetadataInBackground(id: string, url: string, overwriteTitle: boolean) {
-  refreshMetadata(id, url, overwriteTitle).catch((err) => {
-    console.warn(`[metadata] ${url}: ${err instanceof Error ? err.message : err}`);
-  });
+  background(
+    () => refreshMetadata(id, url, overwriteTitle),
+    (err) => console.warn(`[metadata] ${url}: ${err instanceof Error ? err.message : err}`),
+  );
 }
 
 /** SQL con los ids de una carpeta y todas sus subcarpetas. */

@@ -7,6 +7,7 @@ import { eq } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { users } from '../db/schema.js';
 import { createPasswordToken } from './auth.js';
+import { background } from './background.js';
 import { mailEnabled, sendMail, simpleMail } from './mail.js';
 import { baseUrl, getSettings } from './settings.js';
 
@@ -92,13 +93,12 @@ function send(to: string, subject: string, mail: ReturnType<typeof simpleMail>) 
 
 /** Ejecuta el aviso en segundo plano, solo si hay correo. */
 function fire(task: () => Promise<unknown>) {
-  void (async () => {
-    try {
+  background(
+    async () => {
       if (await mailEnabled()) await task();
-    } catch (err) {
-      console.error('Error al preparar un aviso', err);
-    }
-  })();
+    },
+    (err) => console.error('Error al preparar un aviso', err),
+  );
 }
 
 /** Administradores que quieren este aviso, sin contar a los indicados (quien lo provoca, el afectado…). */

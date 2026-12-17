@@ -2,7 +2,9 @@ import { ApiError } from '@estante/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, queryClient } from '../lib/api';
+import { LEGAL_PAGES } from '../lib/site';
 import { Brand } from './Brand';
+import { LegalLinks } from './LegalLinks';
 import { PasswordInput } from './ui';
 
 type Mode = 'login' | 'code' | 'register' | 'forgot' | 'forgot-sent' | 'unverified';
@@ -11,6 +13,9 @@ type Mode = 'login' | 'code' | 'register' | 'forgot' | 'forgot-sent' | 'unverifi
 export const resetTokenInUrl = () => new URLSearchParams(location.search).get('reset');
 /** Token de un enlace "confirma tu correo" (?verify=…). */
 export const verifyTokenInUrl = () => new URLSearchParams(location.search).get('verify');
+
+/** La portada y la extensión abren `/?crear=1` para ir directamente a crear la cuenta. */
+const registerInUrl = () => new URLSearchParams(location.search).has('crear');
 
 /** Vuelve a la pantalla de entrada (quitando el token de la URL), con un aviso opcional. */
 function leaveLink(notice?: string) {
@@ -21,12 +26,17 @@ function leaveLink(notice?: string) {
 
 function Card({ title, children, onSubmit }: { title: string; children: ReactNode; onSubmit: (e: FormEvent) => void }) {
   return (
-    <div className="grid min-h-full place-items-center bg-sunk px-4">
-      <form onSubmit={onSubmit} className="paper w-full max-w-sm rounded-md border border-ink/15 p-7 shadow-[3px_3px_0_rgba(10,10,10,.08)]">
+    <div className="grid min-h-full place-content-center justify-items-center gap-6 bg-sunk px-4 py-6">
+      <form onSubmit={onSubmit} className="paper w-[min(24rem,calc(100vw-2rem))] rounded-md border border-ink/15 p-7 shadow-[3px_3px_0_rgba(10,10,10,.08)]">
         <Brand size="lg" />
         <h1 className="mt-6 font-serif text-xl">{title}</h1>
         {children}
       </form>
+      {LEGAL_PAGES && (
+        <nav aria-label="Páginas legales" className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-ink/50">
+          <LegalLinks />
+        </nav>
+      )}
     </div>
   );
 }
@@ -35,7 +45,7 @@ const linkClass = 'font-medium text-ink underline decoration-accent decoration-2
 
 export function Login() {
   const status = useQuery({ queryKey: ['auth-status'], queryFn: api.auth.status });
-  const [mode, setMode] = useState<Mode>('login');
+  const [mode, setMode] = useState<Mode>(() => (registerInUrl() ? 'register' : 'login'));
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -51,6 +61,14 @@ export function Login() {
     setNotice('');
     sessionStorage.removeItem('estante:login-notice');
   };
+
+  // Llegan con `?crear=1` pero no se admiten cuentas nuevas.
+  const registrationClosed = status.data && !status.data.registrationOpen;
+  useEffect(() => {
+    if (mode !== 'register' || !registrationClosed) return;
+    setMode('login');
+    setError('Ahora mismo no se pueden crear cuentas nuevas.');
+  }, [mode, registrationClosed]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -81,6 +99,7 @@ export function Login() {
       sessionStorage.removeItem('estante:login-notice');
       // Si la sesión anterior (quizá de otra persona) caducó, sus datos siguen en memoria: fuera antes de entrar.
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' && q.queryKey[0] !== 'auth-status' });
+      if (/[?&](crear|entrar)=/.test(location.search)) history.replaceState(null, '', location.pathname);
       queryClient.setQueryData(['me'], res.user);
     } catch (err) {
       const data = err instanceof ApiError ? (err.data as { twoFactor?: boolean; emailUnverified?: boolean }) : null;
@@ -223,6 +242,20 @@ export function Login() {
                 ? 'Verificar'
                 : 'Entrar'}
       </button>
+
+      {mode === 'register' && LEGAL_PAGES && (
+        <p className="mt-3 text-center text-xs leading-relaxed text-ink/55">
+          Al crear la cuenta aceptas los{' '}
+          <a className="underline underline-offset-2 hover:text-ink" href="/terminos.html" target="_blank" rel="noreferrer">
+            términos
+          </a>{' '}
+          y confirmas que has leído la{' '}
+          <a className="underline underline-offset-2 hover:text-ink" href="/privacidad.html" target="_blank" rel="noreferrer">
+            política de privacidad
+          </a>
+          .
+        </p>
+      )}
 
       {(mode === 'code' || mode === 'forgot') && (
         <p className="mt-4 text-center text-[13px] text-ink/55">
