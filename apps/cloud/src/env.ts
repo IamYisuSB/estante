@@ -6,8 +6,9 @@ const defaults: Record<string, string | undefined> = {
   DB_SERVERLESS: 'true',
   // Netlify da la dirección del sitio en URL (con el dominio propio, si lo hay).
   PUBLIC_URL: process.env.URL,
-  MAX_USERS: '200',
-  MAX_BOOKMARKS_PER_USER: '2000',
+  // Con todas las cuentas llenas son 150.000 marcadores, unos 400 MB: caben en los 500 de Supabase gratis.
+  MAX_USERS: '150',
+  MAX_BOOKMARKS_PER_USER: '1000',
 };
 
 for (const [key, value] of Object.entries(defaults)) {

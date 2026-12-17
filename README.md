@@ -55,7 +55,7 @@ apps/
   api/        Hono + Drizzle + PostgreSQL (en producción sirve también la web)
   web/        React + Vite + Tailwind + TanStack Query. También es la app de Android (PWA)
   extension/  WXT + React: popup, panel lateral y menú del clic derecho (Chrome, Edge, Firefox)
-  cloud/      La misma API y web alojadas en Netlify + Neon, para ofrecerlo a más gente (ver su README)
+  cloud/      La misma API y web alojadas en Netlify + Supabase, para ofrecerlo a más gente (ver su README)
 packages/
   shared/     Tipos y cliente de la API, comunes a la web y la extensión
 ```

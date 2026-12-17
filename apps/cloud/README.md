@@ -1,28 +1,27 @@
-# Estante alojado (Netlify + Neon)
+# Estante alojado (Netlify + Supabase)
 
 La misma API ([apps/api](../api)) y la misma web ([apps/web](../web)), publicadas para que cualquiera se cree una
 cuenta sin montar un servidor. Aquí solo está lo propio de Netlify. La versión Docker no usa nada de esta carpeta.
 
 ```
 functions/api.ts          toda la API en una función (/api/*)
-functions/maintenance.ts  limpieza diaria
+functions/maintenance.ts  limpieza diaria (y evita que Supabase pause el proyecto por falta de uso)
 scripts/build.ts          lo que ejecuta cada despliegue: migraciones, web y páginas legales
 legal/                    aviso legal, privacidad, cookies y términos (BORRADORES: revísalos antes de abrir)
 src/env.ts                valores por defecto de esta versión
 netlify.toml              configuración del sitio
 ```
 
-## 1. Neon
+## 1. Supabase
 
-1. Crea un proyecto en [neon.com](https://neon.com). **Región: AWS US East 2 (Ohio)**: las funciones gratuitas de Netlify
-   se ejecutan ahí y cada petición hace varias consultas; con la base de datos en Europa iría bastante más lento. **No se
-   puede cambiar después.**
-2. No actives *Neon Auth* ni la *Data API*: Estante no las usa.
-3. **Connect**, con **Connection pooling activado**: copia la dirección (lleva `-pooler` en el nombre). Es la
-   `DATABASE_URL`. Las migraciones usan solas la conexión directa.
-
-Sirve cualquier otro Postgres: con Supabase, la dirección del *Transaction pooler* (puerto 6543), y cambia el nombre del
-proveedor en `legal/privacidad.html`.
+1. Crea un proyecto nuevo. **Región: East US (Ohio)**: las funciones gratuitas de Netlify se ejecutan en Ohio y cada
+   petición hace varias consultas; con la base de datos en Europa todo iría bastante más lento. Guarda la contraseña de
+   la base de datos en tu gestor de contraseñas.
+2. **Project Settings → Data API**: desactívala. Estante no la usa. (Además, cada despliegue activa RLS en todas las
+   tablas, así que por ahí no se podría leer nada.)
+3. **Connect → Transaction pooler** (puerto **6543**): copia esa dirección y pon tu contraseña donde dice
+   `[YOUR-PASSWORD]`. Es la `DATABASE_URL`. Si la contraseña lleva símbolos (`@`, `#`, `/`…) hay que codificarlos; lo
+   más fácil es generar una solo con letras y números.
 
 ## 2. Netlify
 
@@ -41,7 +40,7 @@ proveedor en `legal/privacidad.html`.
    | `LEGAL_PHONE` | Opcional. Teléfono de contacto. Sale publicado |
    | `LEGAL_DB_REGION` | Opcional. País de la base de datos (por defecto «Estados Unidos») |
    | `LEGAL_MAIL_PROVIDER` | Nombre del servicio de correo que uses |
-   | `MAX_USERS`, `MAX_BOOKMARKS_PER_USER` | Opcionales: topes iniciales (200 y 2000). Después se cambian en Ajustes → General |
+   | `MAX_USERS`, `MAX_BOOKMARKS_PER_USER` | Opcionales: topes iniciales (150 y 1000). Después se cambian en Ajustes → General |
 
    Los `LEGAL_*` van solo aquí, nunca en el código: el repositorio es público. No los marques como secretos, porque
    Netlify para el despliegue si encuentra un secreto en las páginas publicadas. Sin nombre, correo y NIF no se generan
@@ -75,16 +74,16 @@ deje aceptar o rechazar, igual de fácil, antes de cargar nada.
 
 ## Copias de seguridad
 
-Neon gratis solo deja volver atrás unas horas. Desde tu servidor, una copia cada noche y 30 días guardadas. Usa la
-dirección **directa** (en *Connect*, con Connection pooling desactivado):
+El plan gratuito de Supabase no las hace. Desde tu servidor, una cada noche y 30 días guardadas. Usa la dirección del
+**Session pooler** (puerto 5432):
 
 ```bash
 # /opt/estante-copias/copia.sh   (chmod 700)
 set -euo pipefail
 cd /opt/estante-copias
-. ./conexion.env      # export DB_URL='postgresql://…'   (chmod 600)
+. ./conexion.env      # export DB_URL='postgres://…:5432/postgres'   (chmod 600)
 f="estante-$(date +%F).dump"
-docker run --rm -e DB_URL postgres:18-alpine sh -c 'pg_dump -Fc -n public -n drizzle "$DB_URL"' > "$f.tmp"
+docker run --rm -e DB_URL postgres:17-alpine sh -c 'pg_dump -Fc -n public -n drizzle "$DB_URL"' > "$f.tmp"
 mv "$f.tmp" "$f"
 find . -name 'estante-*.dump' -mtime +30 -delete
 ```
@@ -94,9 +93,9 @@ la de tu proyecto. Prueba a restaurar una antes de fiarte. Si cambias los 30 dí
 
 ## Límites del plan gratuito
 
-- **Neon**: 1 GB de datos (unos 300.000 marcadores), 5 GB de tráfico y **100 horas de cómputo al mes**. Se duerme a los
-  5 minutos sin uso y despierta sola. Si se acaban las horas o el tráfico, la base se apaga hasta el mes siguiente: si te
-  acercas, pasa al plan de pago por uso. Al llenarse el espacio deja de admitir cambios.
+- **Supabase**: 500 MB de base de datos y 5 GB de tráfico al mes. Cada marcador ocupa unos 2,6 KB: con los topes de
+  serie (150 cuentas × 1000 marcadores) son unos 400 MB. Mira el uso en el panel antes de subirlos. Al llenarse deja de
+  admitir cambios.
 - **Netlify** (cuentas antiguas): 100 GB de tráfico y 300 minutos de build al mes. Mira en *Usage & billing* cuántas
   llamadas a funciones te quedan. **No aceptes pasar al plan de créditos**: no se puede volver.
 
