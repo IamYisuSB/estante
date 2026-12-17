@@ -24,6 +24,7 @@ import {
   verifyPassword,
   type AppEnv,
 } from '../lib/auth.js';
+import { usageOf } from '../lib/limits.js';
 import { buttonMail, mailEnabled, sendMail } from '../lib/mail.js';
 import {
   NOTIFICATION_KEYS,
@@ -233,6 +234,9 @@ export const authRoutes = new Hono<AppEnv>()
   })
 
   .get('/me', requireAuth, (c) => c.json({ user: c.get('user') }))
+
+  /** Cuánto lleva gastado la cuenta y sus topes (`limits: null` = sin límite). */
+  .get('/me/usage', requireAuth, async (c) => c.json(await usageOf(c.get('user').id)))
 
   /** Cambiar nombre, email o contraseña. El email y la contraseña piden la contraseña actual. */
   .patch(

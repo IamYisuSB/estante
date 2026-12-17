@@ -55,7 +55,7 @@ apps/
   api/        Hono + Drizzle + PostgreSQL (en producción sirve también la web)
   web/        React + Vite + Tailwind + TanStack Query. También es la app de Android (PWA)
   extension/  WXT + React: popup, panel lateral y menú del clic derecho (Chrome, Edge, Firefox)
-  cloud/      La misma API y web alojadas en Netlify + Supabase, para ofrecerlo a más gente (ver su README)
+  cloud/      La misma API y web alojadas en Netlify + Neon, para ofrecerlo a más gente (ver su README)
 packages/
   shared/     Tipos y cliente de la API, comunes a la web y la extensión
 ```
@@ -230,6 +230,7 @@ Los errores siempre son `{ "error": "mensaje" }`.
 | POST | `/api/auth/login` | `{ email, password, code? }` → `{ user, token }`. Con doble factor y sin `code`: 401 `{ twoFactor: true }` (máx. 10 fallos / 15 min) |
 | POST | `/api/auth/logout` | Cierra la sesión actual |
 | GET | `/api/auth/me` | Usuario actual (`role`: `admin` o `member`) |
+| GET | `/api/auth/me/usage` | `{ used, limits }`: marcadores, carpetas y resaltados. `limits` es null si no hay topes |
 | PATCH | `/api/auth/me` | `{ name?, email?, currentPassword?, newPassword? }`. Email y contraseña piden la actual |
 | POST | `/api/auth/me/delete` | `{ password, code? }` borra la propia cuenta y su biblioteca (el único admin no puede) |
 | GET | `/api/auth/2fa` | `{ enabled, recoveryCodesLeft }` |

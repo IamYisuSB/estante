@@ -9,7 +9,11 @@ const run = (args: string) => execFileSync('npm', args.split(' '), { cwd: root, 
 // Solo el despliegue de producción toca la base de datos; las vistas previas, nunca.
 if (process.env.CONTEXT === 'production') {
   if (!process.env.DATABASE_URL) throw new Error('Falta la variable DATABASE_URL en Netlify (ver apps/cloud/README.md)');
+  // Neon pide hacer las migraciones por la conexión directa: la misma dirección sin «-pooler».
+  const pooled = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = pooled.replace(/-pooler(?=\.[^/]*neon\.tech)/, '');
   run('exec -w @estante/cloud -- tsx scripts/migrate.ts');
+  process.env.DATABASE_URL = pooled;
 }
 
 const { LEGAL_OWNER, LEGAL_EMAIL, LEGAL_NIF, LEGAL_ADDRESS, LEGAL_PHONE, LEGAL_DB_REGION, LEGAL_MAIL_PROVIDER, URL: SITE } = process.env;

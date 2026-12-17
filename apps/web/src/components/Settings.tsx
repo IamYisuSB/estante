@@ -1,4 +1,4 @@
-import type { AppSettings, NotificationKey, NotificationPrefs, SmtpSettings, User } from '@estante/shared';
+import type { AppSettings, NotificationKey, NotificationPrefs, SmtpSettings, Usage, User } from '@estante/shared';
 import { getThemeMode, setThemeMode, subscribeTheme, type ThemeMode } from '@estante/shared/theme-mode';
 import {
   BellIcon,
@@ -7,6 +7,7 @@ import {
   DesktopIcon,
   DownloadSimpleIcon,
   EnvelopeSimpleIcon,
+  GaugeIcon,
   GearSixIcon,
   MoonIcon,
   PaintBrushIcon,
@@ -27,6 +28,7 @@ import { PasswordInput } from './ui';
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode; admin?: boolean };
 const NAV: NavItem[] = [
   { id: 'profile', label: 'Perfil', icon: <UserCircleIcon size={15} /> },
+  { id: 'usage', label: 'Límites', icon: <GaugeIcon size={15} /> },
   { id: 'security', label: 'Seguridad', icon: <ShieldCheckIcon size={15} /> },
   { id: 'notifications', label: 'Notificaciones', icon: <BellIcon size={15} /> },
   { id: 'appearance', label: 'Apariencia', icon: <PaintBrushIcon size={15} /> },
@@ -45,7 +47,9 @@ export function Settings({
   onSection: (s: SettingsSection) => void;
 }) {
   const isAdmin = user.role === 'admin';
-  const items = NAV.filter((n) => !n.admin || isAdmin);
+  const usage = useQuery({ queryKey: ['usage'], queryFn: api.auth.usage, staleTime: 0 });
+  // Sin topes (lo normal en un servidor propio) la sección Límites no aparece.
+  const items = NAV.filter((n) => (!n.admin || isAdmin) && (n.id !== 'usage' || usage.data?.limits));
   const current = items.some((n) => n.id === section) ? section : 'profile';
   const status = useQuery({ queryKey: ['auth-status'], queryFn: api.auth.status });
 
@@ -90,6 +94,7 @@ export function Settings({
                 </div>
               </>
             )}
+            {current === 'usage' && usage.data?.limits && <UsageSection used={usage.data.used} limits={usage.data.limits} />}
             {current === 'security' && <SecuritySection user={user} />}
             {current === 'notifications' && <NotificationsSection user={user} onSection={onSection} />}
             {current === 'appearance' && <AppearanceSection />}
@@ -260,6 +265,55 @@ function DeleteAccountBlock({ user }: { user: User }) {
           Borrar mi cuenta…
         </button>
       )}
+    </Block>
+  );
+}
+
+// ── Límites ────────────────────────────────────────────────────────────────
+
+const USAGE_ROWS = [
+  { key: 'bookmarks', label: 'Marcadores', hint: 'Cuenta también la papelera: vaciarla libera sitio.' },
+  { key: 'folders', label: 'Carpetas' },
+  { key: 'highlights', label: 'Textos resaltados' },
+] as const;
+
+function UsageSection({ used, limits }: { used: Usage['used']; limits: NonNullable<Usage['limits']> }) {
+  return (
+    <Block title="Lo que llevas usado" text="Al llegar a un límite no podrás añadir más, pero lo que ya tienes sigue ahí y no se borra nada.">
+      <dl className="max-w-[460px] space-y-6">
+        {USAGE_ROWS.map((row) => {
+          const n = used[row.key];
+          const max = limits[row.key];
+          const left = Math.max(0, max - n);
+          const tone = left === 0 ? 'bg-danger' : 'bg-accent';
+          return (
+            <div key={row.key}>
+              <div className="flex items-baseline justify-between gap-4 text-[13.5px]">
+                <dt className="font-medium">{row.label}</dt>
+                <dd className="text-ink/60">
+                  <b className="font-semibold text-ink">{n.toLocaleString('es-ES')}</b> de {max.toLocaleString('es-ES')}
+                </dd>
+              </div>
+              <div
+                className="mt-2 h-1.5 overflow-hidden rounded-[2px] bg-ink/10"
+                role="meter"
+                aria-label={row.label}
+                aria-valuemin={0}
+                aria-valuemax={max}
+                aria-valuenow={Math.min(n, max)}
+              >
+                <div className={`h-full ${tone}`} style={{ width: `${n ? Math.max(1, Math.min(100, (n / max) * 100)) : 0}%` }} />
+              </div>
+              {left === 0 ? (
+                <p className="mt-1.5 text-xs text-danger">Has llegado al límite.</p>
+              ) : n / max >= 0.9 ? (
+                <p className="mt-1.5 text-xs text-ink/70">Te quedan {left.toLocaleString('es-ES')}.</p>
+              ) : null}
+              {'hint' in row && <p className="mt-1.5 text-xs leading-relaxed text-ink/50">{row.hint}</p>}
+            </div>
+          );
+        })}
+      </dl>
     </Block>
   );
 }
@@ -744,6 +798,7 @@ async function saveSettings(patch: Parameters<typeof api.admin.updateSettings>[0
   const { settings } = await api.admin.updateSettings(patch);
   queryClient.setQueryData(['admin-settings'], settings);
   await queryClient.invalidateQueries({ queryKey: ['auth-status'] });
+  void queryClient.invalidateQueries({ queryKey: ['usage'] });
   toast.ok(ok);
   return settings;
 }

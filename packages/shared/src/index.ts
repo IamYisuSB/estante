@@ -11,6 +11,10 @@ export type NotificationPrefs = Partial<Record<NotificationKey, boolean>>;
 
 export type AuthStatus = { registrationOpen: boolean; instanceName: string; mailEnabled: boolean };
 
+type Counts = { bookmarks: number; folders: number; highlights: number };
+/** Lo que lleva gastado una cuenta y sus topes (null = sin límite). Los marcadores incluyen la papelera. */
+export type Usage = { used: Counts; limits: Counts | null };
+
 export type SmtpSettings = {
   host: string;
   port: number;
@@ -183,6 +187,7 @@ export function createApi(opts: ApiOptions = {}) {
           name,
           password,
         }),
+      usage: () => request<Usage>('GET', '/auth/me/usage'),
       logout: () => request<void>('POST', '/auth/logout'),
       updateMe: (data: { name?: string; email?: string; currentPassword?: string; newPassword?: string }) =>
         request<{ user: User; verificationSent?: boolean }>('PATCH', '/auth/me', data),
