@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { and, eq, inArray, sql, isNull } from 'drizzle-orm';
 import { HTTPException } from 'hono/http-exception';
 import { db, type Tx } from '../db/index.js';
@@ -8,8 +7,11 @@ import { fetchMetadata } from './metadata.js';
 
 type DbLike = typeof db | Tx;
 
-/** Huella corta de una URL guardada. La extensión calcula la misma (apps/extension/lib/saved.ts). */
-export const savedKey = (url: string) => createHash('sha256').update(url).digest('base64url').slice(0, 12);
+/**
+ * Huella corta de una URL guardada: 12 primeros caracteres del SHA-256 en base64url. La extensión calcula la
+ * misma (apps/extension/lib/saved.ts). Se hace en la base de datos para no traer todas las direcciones.
+ */
+export const savedKey = sql<string>`translate(left(encode(sha256(convert_to(${bookmarks.url}, 'UTF8')), 'base64'), 12), '+/', '-_')`;
 
 export const normalizeTag = (name: string) => name.trim().replace(/^#/, '').toLowerCase().replace(/\s+/g, '-');
 

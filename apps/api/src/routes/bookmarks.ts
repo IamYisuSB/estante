@@ -165,10 +165,10 @@ export const bookmarkRoutes = new Hono<AppEnv>()
    */
   .get('/saved-keys', async (c) => {
     const rows = await db
-      .select({ url: bookmarks.url })
+      .select({ key: savedKey })
       .from(bookmarks)
       .where(and(eq(bookmarks.userId, c.get('user').id), isNull(bookmarks.deletedAt)));
-    return c.json({ keys: rows.map((r) => savedKey(r.url)) });
+    return c.json({ keys: rows.map((r) => r.key) });
   })
 
   /** Para la extensión: ¿esta página ya está guardada? */
