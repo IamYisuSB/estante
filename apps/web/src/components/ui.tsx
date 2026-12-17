@@ -1,10 +1,30 @@
 import { flattenTree, type FolderNode } from '@estante/shared';
 import { normalizeTag, suggestTags, tagKey } from '@estante/shared';
-import { CheckIcon, FolderSimpleIcon, GlobeSimpleIcon, PlusIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
+import { CheckIcon, EyeIcon, EyeSlashIcon, FolderSimpleIcon, GlobeSimpleIcon, PlusIcon, TrayIcon, XIcon } from '@phosphor-icons/react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { useTags } from '../lib/queries';
+
+/** Campo de contraseña con un ojo para verla u ocultarla. */
+export function PasswordInput(props: Omit<ComponentProps<'input'>, 'type' | 'className'>) {
+  const [visible, setVisible] = useState(false);
+  const label = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  return (
+    <div className="relative">
+      <input {...props} type={visible ? 'text' : 'password'} className="input pr-9" autoCapitalize="none" spellCheck={false} />
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={() => setVisible((v) => !v)}
+        className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded text-ink/45 hover:text-ink focus-visible:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink/50"
+      >
+        {visible ? <EyeSlashIcon size={16} /> : <EyeIcon size={16} />}
+      </button>
+    </div>
+  );
+}
 
 // ── Favicon con respaldo ───────────────────────────────────────────────────
 

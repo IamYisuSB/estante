@@ -70,6 +70,10 @@
   .input {
     @apply h-9 w-full rounded border border-ink/15 bg-surface px-2.5 text-[13px] shadow-[inset_0_1px_2px_rgba(10,10,10,.05)] outline-none placeholder:text-ink/40 focus:border-ink/50;
   }
+  /* Edge añade su propio ojo a las contraseñas; ya tenemos el nuestro. */
+  .input::-ms-reveal {
+    display: none;
+  }
   textarea.input {
     @apply h-auto py-2 leading-relaxed;
   }

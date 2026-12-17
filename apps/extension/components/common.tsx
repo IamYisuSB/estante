@@ -1,8 +1,8 @@
 import { getThemeMode, setThemeMode, subscribeTheme, type ThemeMode } from '@estante/shared/theme-mode';
 import { ApiError, flattenTree, type FolderNode, type User } from '@estante/shared';
-import { DesktopIcon, GlobeSimpleIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
+import { DesktopIcon, EyeIcon, EyeSlashIcon, GlobeSimpleIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import type { WxtStorageItem } from 'wxt/utils/storage';
 import { login, serverItem, userItem } from '../lib/session';
 
@@ -140,7 +140,7 @@ function Login() {
       </div>
       <div>
         <label className="label" htmlFor="password">Contraseña</label>
-        <input id="password" type="password" className="input" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <PasswordInput id="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
       </div>
       {error && <p className="text-[13px] text-danger">{error}</p>}
       <button className="btn btn-primary h-9 w-full justify-center" disabled={busy}>
@@ -151,6 +151,26 @@ function Login() {
 }
 
 // ── Piezas pequeñas ────────────────────────────────────────────────────────
+
+/** Campo de contraseña con un ojo para verla u ocultarla. */
+export function PasswordInput(props: Omit<ComponentProps<'input'>, 'type' | 'className'>) {
+  const [visible, setVisible] = useState(false);
+  const label = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  return (
+    <div className="relative">
+      <input {...props} type={visible ? 'text' : 'password'} className="input pr-9" autoCapitalize="none" spellCheck={false} />
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={() => setVisible((v) => !v)}
+        className="absolute inset-y-0 right-0 grid w-9 place-items-center rounded text-ink/45 hover:text-ink focus-visible:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink/50"
+      >
+        {visible ? <EyeSlashIcon size={16} /> : <EyeIcon size={16} />}
+      </button>
+    </div>
+  );
+}
 
 export function Favicon({ src, size = 14 }: { src?: string | null; size?: number }) {
   const [failed, setFailed] = useState(false);

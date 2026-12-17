@@ -21,6 +21,7 @@ import { api, queryClient } from '../lib/api';
 import { toast } from '../lib/toast';
 import type { SettingsSection } from '../lib/url-state';
 import { ROLE_LABEL, TeamSection } from './Team';
+import { PasswordInput } from './ui';
 
 type NavItem = { id: SettingsSection; label: string; icon: ReactNode; admin?: boolean };
 const NAV: NavItem[] = [
@@ -163,10 +164,8 @@ function ProfileSection({ user }: { user: User }) {
           </Field>
           {emailChanged && (
             <Field label="Contraseña actual" htmlFor="p-pass">
-              <input
+              <PasswordInput
                 id="p-pass"
-                type="password"
-                className="input"
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -221,13 +220,13 @@ function PasswordBlock() {
     <Block title="Contraseña" text="Al cambiarla se cierran tus sesiones en otros navegadores y en la extensión.">
       <form onSubmit={submit} className="space-y-3">
         <Field label="Contraseña actual" htmlFor="s-cur">
-          <input id="s-cur" type="password" className="input" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+          <PasswordInput id="s-cur" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required />
         </Field>
         <Field label="Contraseña nueva (mín. 8)" htmlFor="s-new">
-          <input id="s-new" type="password" className="input" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
+          <PasswordInput id="s-new" autoComplete="new-password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} required />
         </Field>
         <Field label="Repite la nueva" htmlFor="s-rep">
-          <input id="s-rep" type="password" className="input" autoComplete="new-password" minLength={8} value={repeat} onChange={(e) => setRepeat(e.target.value)} required />
+          <PasswordInput id="s-rep" autoComplete="new-password" minLength={8} value={repeat} onChange={(e) => setRepeat(e.target.value)} required />
         </Field>
         <button className="btn btn-primary" disabled={busy}>
           {busy ? 'Guardando…' : 'Cambiar contraseña'}
@@ -347,7 +346,7 @@ function TwoFactorBlock({ user }: { user: User }) {
             htmlFor="tf-pass"
             hint={step.purpose === 'codes' ? 'Los códigos de recuperación anteriores dejarán de valer.' : undefined}
           >
-            <input id="tf-pass" type="password" className="input" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
+            <PasswordInput id="tf-pass" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
           </Field>
           <div className="flex gap-2">
             <button type="button" className="btn" onClick={reset}>
@@ -409,7 +408,7 @@ function TwoFactorBlock({ user }: { user: User }) {
       {step.kind === 'disable' && (
         <form onSubmit={submitDisable} className="space-y-3">
           <Field label="Contraseña" htmlFor="tf-dpass">
-            <input id="tf-dpass" type="password" className="input" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
+            <PasswordInput id="tf-dpass" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
           </Field>
           <Field label="Código de la app (o de recuperación)" htmlFor="tf-dcode">
             <input id="tf-dcode" className="input w-48 font-mono" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} required />
@@ -885,10 +884,8 @@ function EmailForm({ initial, me }: { initial: AppSettings['smtp']; me: User }) 
             </div>
             <div>
               <label className="label" htmlFor="m-pass">Contraseña</label>
-              <input
+              <PasswordInput
                 id="m-pass"
-                type="password"
-                className="input"
                 autoComplete="new-password"
                 placeholder={hasPassword ? '•••••••• (guardada)' : ''}
                 value={pass}

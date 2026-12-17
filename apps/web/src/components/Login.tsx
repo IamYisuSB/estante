@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, queryClient } from '../lib/api';
 import { Brand } from './Brand';
+import { PasswordInput } from './ui';
 
 type Mode = 'login' | 'code' | 'register' | 'forgot' | 'forgot-sent' | 'unverified';
 
@@ -196,10 +197,8 @@ export function Login() {
                   </button>
                 )}
               </div>
-              <input
+              <PasswordInput
                 id="password"
-                type="password"
-                className="input"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
@@ -292,10 +291,8 @@ export function ResetPassword({ token }: { token: string }) {
       <div className="mt-5 space-y-3.5">
         <div>
           <label className="label" htmlFor="new-password">Contraseña (mín. 8 caracteres)</label>
-          <input
+          <PasswordInput
             id="new-password"
-            type="password"
-            className="input"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="new-password"
@@ -306,10 +303,8 @@ export function ResetPassword({ token }: { token: string }) {
         </div>
         <div>
           <label className="label" htmlFor="repeat-password">Repítela</label>
-          <input
+          <PasswordInput
             id="repeat-password"
-            type="password"
-            className="input"
             value={repeat}
             onChange={(e) => setRepeat(e.target.value)}
             autoComplete="new-password"
